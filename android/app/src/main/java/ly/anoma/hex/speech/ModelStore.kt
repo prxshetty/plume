@@ -45,6 +45,10 @@ internal class ModelStore private constructor(private val name: String, private 
                                               private val url: String, private val extension: String,
                                               internal val wifiFirst: Boolean = false) {
     companion object {
+        /** Whisper base, the middle choice in Settings › Dictation › Speech model. */
+        val base = ModelStore("whisper-base", 59707625L, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin", "bin",
+            wifiFirst = true)
         /** Whisper small, the default speech model. */
         val small = ModelStore("whisper-small", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
             "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin", "bin",

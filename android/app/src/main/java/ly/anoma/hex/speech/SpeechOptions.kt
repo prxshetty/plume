@@ -106,7 +106,9 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val formatLists: Boolean = false, val spokenPunctuation: Boolean = false,
                                    /** Custom terms plus any learned fixed word with a capital: formatting forces
                                     * exactly these spellings, never the plain learned words. */
-                                   val vocabulary: List<String> = emptyList(), val fastEnglish: Boolean = false,
+                                   val vocabulary: List<String> = emptyList(),
+                                   /** The model picked in Settings › Dictation › Speech model. */
+                                   val model: DictationModel = DictationModel.WhisperSmall,
                                    /** Labs › Learn from my fixes' active fixes, applied to the raw transcript. */
                                    val fixes: List<DictationFix> = emptyList(),
                                    /** Whether the lab was on when the dictation started; its tracking is keyboard-only. */
@@ -212,19 +214,14 @@ internal class SpeechPreferences(private val context: Context) {
     var wordReplacements: List<WordReplacement>
         get() = WordReplacements.decode(prefs.getString("wordReplacements", null).orEmpty())
         set(value) { prefs.edit().putString("wordReplacements", WordReplacements.encode(WordReplacements.valid(value))).apply() }
-    // Labs › Faster English dictation, off by default: English dictations use the downloaded faster model once it is there.
-    var fastEnglish: Boolean
-        get() = prefs.getBoolean("fastEnglish", false)
-        set(value) { prefs.edit().putBoolean("fastEnglish", value).apply() }
-    // Faster English dictation turned off by hand (its switch or Delete download): Labs › Pick the English model for this
-    // phone never turns it on again. Kept when that lab goes off.
-    var fastEnglishOffByHand: Boolean
-        get() = prefs.getBoolean("fastEnglishOffByHand", false)
-        set(value) { prefs.edit().putBoolean("fastEnglishOffByHand", value).apply() }
-    // Labs › Pick the English model for this phone, off by default (ModelChoice).
-    var pickModel: Boolean
-        get() = prefs.getBoolean("pickModel", false)
-        set(value) { prefs.edit().putBoolean("pickModel", value).apply() }
+    // Settings › Dictation › Speech model. The downloadable models are selected only once their file is installed.
+    var model: DictationModel
+        get() = DictationModel.matching(prefs.getString("model", null))
+        set(value) { prefs.edit().putString("model", value.name).apply() }
+    // A model waiting for its download to finish, so it is selected only when it can actually run.
+    var pendingModel: DictationModel?
+        get() = prefs.getString("pendingModel", null)?.let(DictationModel::matching)
+        set(value) { prefs.edit().putString("pendingModel", value?.name).apply() }
     // Labs › Learn from my fixes: learn from dictation edits and apply what was learned, off by default.
     var learnFixes: Boolean
         get() = prefs.getBoolean("learnFixes", false)
@@ -253,7 +250,7 @@ internal class SpeechPreferences(private val context: Context) {
         // as iOS's spellings do; their other words are recognition hints alone.
         val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
         return SpeechOptions(style, spoken, clean, translated, lowercase, endWithPeriod, formatLists, spokenPunctuation,
-            vocabulary, fastEnglish, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
+            vocabulary, model, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
             if (customVocabulary) wordReplacements else emptyList(), candidates)
     }
 }
