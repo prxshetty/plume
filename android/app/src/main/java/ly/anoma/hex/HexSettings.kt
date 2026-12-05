@@ -64,7 +64,8 @@ import ly.anoma.hex.words.WordsRows
 import ly.anoma.hex.words.WordsStore
 
 private enum class Page(val title: Int) {
-    Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard), Privacy(R.string.settings_privacy),
+    Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard),
+    Appearance(R.string.settings_appearance), Privacy(R.string.settings_privacy),
     Labs(R.string.settings_labs),
     Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
     Styles(R.string.settings_style), SpeechModel(R.string.model_title),
@@ -73,9 +74,10 @@ private enum class Page(val title: Int) {
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     HoldDelays(R.string.hold_delay), Sounds(R.string.dictation_sound);
     val parent get() = when (this) {
-        Diagnostics, KeyColors, HoldDelays, Sounds -> Labs
+        Diagnostics, HoldDelays, Sounds -> Labs
         Language, Styles, SpeechModel, Replacements, WordsFile -> Dictation
-        Layout, Height -> Keyboard
+        Layout -> Keyboard
+        Height, KeyColors -> Appearance
         Policy, Licences -> Privacy
         Licence -> Licences
         else -> Home
@@ -432,7 +434,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(R.string.settings_keyboard_layout),
                                 if (selectedLayout == null) stringResource(R.string.settings_layout_follows, automatic.label) else null,
                                 selectedLayout?.label ?: stringResource(R.string.settings_automatic), { open(Page.Layout) })
-                            Rule(); Entry(stringResource(R.string.settings_keyboard_height), value = stringResource(height.label), action = { open(Page.Height) })
+                            Rule(); Entry(stringResource(R.string.settings_appearance),
+                                stringResource(height.label), action = { open(Page.Appearance) })
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
                                 autoCapitalize) { typing.autoCapitalize = it }
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
@@ -443,11 +446,37 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             // The words the keyboard keeps and suggests are Android's own personal dictionary.
                             Rule(); Entry(stringResource(R.string.settings_personal_dictionary), stringResource(R.string.settings_personal_dictionary_detail), "↗",
                                 { try { context.startActivity(Intent(Settings.ACTION_USER_DICTIONARY_SETTINGS)) } catch (_: android.content.ActivityNotFoundException) {} })
-                            Rule(); Toggle(stringResource(R.string.settings_popups), stringResource(R.string.settings_popups_detail), popups) { typing.popups = it }
-                            Rule(); Toggle(stringResource(R.string.settings_haptics), stringResource(R.string.settings_haptics_detail), haptics) { typing.haptics = it }
+                            // Key pop-ups and haptics live in Appearance with the rest of how the keyboard looks and feels.
                         }
                         // With Labs › Keyboard › Test keyboard on Home, the field is on Home instead.
                         if (!testOnHome) PracticeCard(practice) { practice = it }
+                    }
+                    Page.Appearance -> {
+                        Card {
+                            Entry(stringResource(R.string.settings_keyboard_height), value = stringResource(height.label),
+                                action = { open(Page.Height) })
+                            Rule(); Toggle(stringResource(R.string.settings_popups), stringResource(R.string.settings_popups_detail),
+                                popups) { typing.popups = it }
+                            Rule(); Toggle(stringResource(R.string.settings_haptics), stringResource(R.string.settings_haptics_detail),
+                                haptics) { typing.haptics = it }
+                            Rule(); Toggle(stringResource(R.string.number_row), stringResource(R.string.number_row_detail),
+                                numberRow) { typing.numberRow = it }
+                            Rule(); Toggle(stringResource(R.string.letter_symbols), stringResource(R.string.letter_symbols_detail),
+                                letterSymbols) { typing.letterSymbols = it }
+                            Rule(); Toggle(stringResource(R.string.local_currency), stringResource(R.string.local_currency_detail),
+                                localCurrency) { typing.localCurrency = it }
+                            Rule(); Toggle(stringResource(R.string.compact_german), stringResource(R.string.compact_german_detail),
+                                compactGerman) { typing.compactGerman = it }
+                            Rule(); Toggle(stringResource(R.string.hex_key_left), stringResource(R.string.hex_key_left_detail),
+                                hexKeyLeft) { typing.hexKeyLeft = it }
+                            Rule(); KeyClickRows(typing, revision)
+                            Rule(); KeyVibrationRows(typing, revision)
+                            Rule(); Toggle(stringResource(R.string.key_colors), null, keyColors) { typing.keyColors = it }
+                            if (keyColors) {
+                                Rule(); Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
+                                    action = { open(Page.KeyColors) })
+                            }
+                        }
                     }
                     Page.Privacy -> {
                         // A statement, not rows that look tappable.
@@ -572,15 +601,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Label(stringResource(R.string.labs_keyboard), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
                             Card {
-                                Toggle(stringResource(R.string.letter_symbols), stringResource(R.string.letter_symbols_detail),
-                                    letterSymbols) { typing.letterSymbols = it }
-                                Rule()
-                                Toggle(stringResource(R.string.number_row), stringResource(R.string.number_row_detail),
-                                    numberRow) { typing.numberRow = it }
-                                Rule()
-                                Toggle(stringResource(R.string.local_currency), stringResource(R.string.local_currency_detail),
-                                    localCurrency) { typing.localCurrency = it }
-                                Rule()
+                                // Layout and feel settings moved to Settings › Keyboard › Appearance.
                                 Toggle(stringResource(R.string.emoji_suggestions), stringResource(R.string.emoji_suggestions_detail),
                                     emojiSuggestions) { typing.emojiSuggestions = it }
                                 Rule()
@@ -630,9 +651,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 Toggle(stringResource(R.string.swiftkey_layout), stringResource(R.string.swiftkey_layout_detail),
                                     swiftKeyLayout) { typing.swiftKeyLayout = it }
-                                Rule()
-                                Toggle(stringResource(R.string.compact_german), stringResource(R.string.compact_german_detail),
-                                    compactGerman) { typing.compactGerman = it }
                                 Rule()
                                 Toggle(stringResource(R.string.learn_words), stringResource(R.string.learn_words_detail),
                                     learnWords) { typing.learnWords = it }
@@ -701,29 +719,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.voice_bar_from_menu), stringResource(R.string.voice_bar_from_menu_detail),
                                     voiceBarFromMenu) { typing.voiceBarFromMenu = it }
                                 Rule()
-                                // Labs › Keyboard › Hex key on the left: off, the Hex key stays at the strip's right end.
-                                Toggle(stringResource(R.string.hex_key_left), stringResource(R.string.hex_key_left_detail),
-                                    hexKeyLeft) { typing.hexKeyLeft = it }
-                                Rule()
                                 // Labs › Keyboard › Volume in the Hex menu: off, the Hex menu has no Volume row.
                                 Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),
                                     volumeInMenu) { typing.volumeInMenu = it }
                                 Rule()
-                                // Labs › Keyboard › Key click volume: off, the keys click at the phone's own level.
-                                KeyClickRows(typing, revision)
-                                Rule()
-                                // Labs › Keyboard › Keypress vibration strength: off, typing taps are the phone's usual tap.
-                                KeyVibrationRows(typing, revision)
-                                Rule()
-                                // Labs › Keyboard › Key colors: iPhone Hex's key themes, the keys only. Off, the keys are
-                                // Automatic's whatever Color says; the choice is kept for the next time it is on.
-                                Toggle(stringResource(R.string.key_colors), null, keyColors) { typing.keyColors = it }
-                                if (keyColors) {
-                                    Rule()
-                                    Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
-                                        action = { open(Page.KeyColors) })
-                                }
-                                Rule()
+                                // Layout and feel settings moved to Settings › Keyboard › Appearance.
                                 Toggle(stringResource(R.string.test_keyboard_on_home), stringResource(R.string.test_keyboard_on_home_detail),
                                     testOnHome) { typing.testKeyboardOnHome = it }
                             }
@@ -742,13 +742,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     Page.Height -> Card {
                         KeyboardHeight.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == height) "✓" else "", action = { typing.height = it; open(Page.Keyboard) })
+                            Entry(stringResource(it.label), value = if (it == height) "✓" else "", action = { typing.height = it; open(Page.Appearance) })
                         }
                     }
                     Page.KeyColors -> Card {
                         KeyColor.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "", action = { typing.keyColor = it; open(Page.Labs) })
+                            Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "", action = { typing.keyColor = it; open(Page.Appearance) })
                         }
                     }
                     Page.HoldDelays -> Card {
