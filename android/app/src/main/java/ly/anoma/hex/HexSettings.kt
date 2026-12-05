@@ -76,7 +76,7 @@ private enum class Page(val title: Int) {
     val parent get() = when (this) {
         Diagnostics, HoldDelays, Sounds -> Labs
         Language, Styles, SpeechModel, Replacements, WordsFile -> Dictation
-        Layout -> Keyboard
+        Layout, Appearance -> Keyboard
         Height, KeyColors -> Appearance
         Policy, Licences -> Privacy
         Licence -> Licences
