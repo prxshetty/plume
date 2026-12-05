@@ -431,6 +431,7 @@ internal class MicCapture(
                 if (rms > .004) voiced += n
                 edges.block(count, n, rms > .004)
                 count += n
+                if (heardFrom < count) recognizer.onPcm(pcm, heardFrom, count - heardFrom, ticket.options)
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastUpdate >= 75) {
                     lastUpdate = now

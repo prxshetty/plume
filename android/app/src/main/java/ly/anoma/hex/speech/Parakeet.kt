@@ -12,4 +12,18 @@ internal object Parakeet {
      * [vocabulary] is the person's own words, in order. */
     external fun decode(handle: Long, pcm: ShortArray, count: Int, vocabulary: Array<String>?, job: Long): ByteArray?
     external fun abort(job: Long)
+
+    /** Streaming: [kind] is 1 for cache-aware (Nemotron), 2 for buffered (Parakeet Unified); [latency] is the
+     * Fast/Balanced/Accurate index. The returned bytes are `committed \u001f tentative` as UTF-8. */
+    external fun streamBegin(handle: Long, kind: Int, latency: Int, vocabulary: Array<String>?, job: Long): Boolean
+    external fun streamFeed(handle: Long, pcm: ShortArray, count: Int): ByteArray?
+    external fun streamFinalize(handle: Long): ByteArray?
+    external fun streamAbort(handle: Long, job: Long)
+
+    /** Splits a streaming snapshot into its stable prefix and volatile suffix. */
+    fun split(bytes: ByteArray): Pair<String, String> {
+        val text = bytes.decodeToString()
+        val seam = text.indexOf('\u001f')
+        return if (seam < 0) text to "" else text.substring(0, seam) to text.substring(seam + 1)
+    }
 }

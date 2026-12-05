@@ -164,9 +164,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val currentModel = remember(revision) { speech.model }
     val pendingModel = remember(revision) { speech.pendingModel }
     // A live, on-screen sample of what the chosen model costs while a dictation is in progress.
+    fun pssMb(): Long = (context.getSystemService(ActivityManager::class.java)
+        ?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()?.totalPss ?: 0L) / 1024L
+    val cores = remember { Runtime.getRuntime().availableProcessors().coerceAtLeast(1) }
+    val deviceRamGb = remember {
+        val info = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
+        "%.1f GB".format(info.totalMem / 1e9)
+    }
     var liveStats by remember { mutableStateOf("") }
+    val livePartial by LiveTranscript.text.collectAsState()
     LaunchedEffect(phase, currentModel) {
         if (phase == SpeechPhase.Idle) { liveStats = ""; return@LaunchedEffect }
+        LiveTranscript.ramBaselineMb.value = pssMb()
         var lastCpu = Process.getElapsedCpuTime()
         var lastWall = System.nanoTime()
         while (true) {
@@ -174,23 +183,29 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             val wall = System.nanoTime()
             val cpu = Process.getElapsedCpuTime()
             val wallMs = (wall - lastWall) / 1_000_000.0
-            val percent = if (wallMs > 0) ((cpu - lastCpu) * 100.0 / wallMs).toInt().coerceIn(0, 999) else 0
-            val memory = (context.getSystemService(ActivityManager::class.java)
-                ?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()?.totalPss ?: 0) / 1024
-            liveStats = "CPU $percent% · RAM $memory MB · ${currentModel.label}"
+            val busyCores = if (wallMs > 0) (cpu - lastCpu) / wallMs else 0.0
+            val devicePercent = (busyCores * 100 / cores).toInt().coerceIn(0, 100)
+            val ram = pssMb()
+            val delta = ram - LiveTranscript.ramBaselineMb.value
+            liveStats = "CPU ${busyCores.toInt()}% · $devicePercent% of $cores cores · " +
+                "RAM $ram MB (${if (delta >= 0) "+" else ""}$delta MB)"
             lastCpu = cpu
             lastWall = wall
         }
     }
     val base = ModelStore.base.state.collectAsState().value
     val english = ModelStore.english.state.collectAsState().value
+    val nemotron = ModelStore.nemotronStream.state.collectAsState().value
+    val unified = ModelStore.parakeetUnified.state.collectAsState().value
     // A model picked before its download finished is selected as soon as that file is installed.
-    LaunchedEffect(base, model, english, pendingModel) {
+    LaunchedEffect(base, model, english, nemotron, unified, pendingModel) {
         val waiting = pendingModel ?: return@LaunchedEffect
         val state = when (waiting) {
             DictationModel.WhisperBase -> base
             DictationModel.WhisperSmall -> model
             DictationModel.Parakeet -> english
+            DictationModel.NemotronStream -> nemotron
+            DictationModel.ParakeetUnified -> unified
             DictationModel.WhisperTiny -> null
         }
         if (state == null || state == ModelStore.State.Ready) {
@@ -336,6 +351,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                 }
                 when (page) {
                     Page.Home -> {
+                        Label("$deviceRamGb RAM · $cores cores", muted = true, size = 13)
+                        Spacer(Modifier.height(6.dp))
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.ink))
                             .height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f).fillMaxHeight().clickable(phase != SpeechPhase.Transcribing, role = Role.Button) { dictate() },
@@ -350,6 +367,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 contentAlignment = Alignment.Center) { Label(liveStats, inverted = true, size = 11, lines = 2) }
                             if (phase != SpeechPhase.Idle) Box(Modifier.fillMaxHeight().width(68.dp).clickable(role = Role.Button) { cancel() },
                                 contentAlignment = Alignment.Center) { Label(stringResource(R.string.home_cancel), inverted = true, size = 14) }
+                        }
+                        if (livePartial.isNotEmpty() && phase != SpeechPhase.Idle) Card {
+                            SelectionContainer {
+                                Label(livePartial, muted = true, lines = Int.MAX_VALUE,
+                                    mod = Modifier.padding(16.dp))
+                            }
                         }
                         if (transcript.isNotEmpty()) Card(Modifier.onGloballyPositioned {
                             transcriptCard = it.boundsInWindow()
@@ -818,6 +841,22 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Rule(); row(DictationModel.WhisperBase, base)
                         Rule(); row(DictationModel.WhisperSmall, model)
                         Rule(); row(DictationModel.Parakeet, english)
+                        Rule(); row(DictationModel.NemotronStream, nemotron)
+                        Rule(); row(DictationModel.ParakeetUnified, unified)
+                    }
+                    if (currentModel.stream != StreamKind.None) Card {
+                        Label(stringResource(R.string.model_latency), muted = true, size = 14,
+                            mod = Modifier.padding(start = 16.dp, top = 12.dp))
+                        val chosen = remember(revision) { speech.latency(currentModel) }
+                        listOf(R.string.latency_fast, R.string.latency_balanced, R.string.latency_accurate)
+                            .forEachIndexed { i, label ->
+                                Rule()
+                                val name = stringResource(label)
+                                val ms = currentModel.latencyMs.getOrNull(i)
+                                Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "") {
+                                    speech.setLatency(currentModel, i)
+                                }
+                            }
                     }
                     Page.Language, Page.Layout -> Card {
                         val layout = page == Page.Layout

@@ -118,6 +118,8 @@ class MainActivity : ComponentActivity() {
         ModelStore.base.refresh(this)
         ModelStore.small.refresh(this)
         ModelStore.english.refresh(this)
+        ModelStore.nemotronStream.refresh(this)
+        ModelStore.parakeetUnified.refresh(this)
         setContent {
             HexTheme {
                 BackHandler(page == 2) { go(1) }

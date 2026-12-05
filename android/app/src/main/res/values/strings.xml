@@ -59,6 +59,11 @@
     <string name="model_use_mobile_data">Use mobile data</string>
     <string name="model_download">Download</string>
     <string name="model_try_again">Try again</string>
+    <!-- Streaming model latency, shown only when a streaming model is selected. -->
+    <string name="model_latency">Latency</string>
+    <string name="latency_fast">Fast</string>
+    <string name="latency_balanced">Balanced</string>
+    <string name="latency_accurate">Accurate</string>
 
     <!-- Home -->
     <string name="home_ready">Ready</string>
