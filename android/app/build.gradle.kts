@@ -105,8 +105,9 @@ android {
         applicationId = "ly.anoma.hex"
         minSdk = 31
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.2.3"
+        // The fork's CI passes a build number and version name; upstream's values remain the defaults.
+        versionCode = providers.gradleProperty("hexVersionCode").orNull?.toInt() ?: 6
+        versionName = providers.gradleProperty("hexVersionName").orNull ?: "0.2.3"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
@@ -135,8 +136,12 @@ android {
         }
     }
     buildTypes {
-        debug { buildConfigField("boolean", "DIAGNOSTICS", "true") }
+        debug {
+            applicationIdSuffix = ".mine.debug"
+            buildConfigField("boolean", "DIAGNOSTICS", "true")
+        }
         release {
+            applicationIdSuffix = ".mine"
             isDebuggable = false
             isJniDebuggable = false
             isMinifyEnabled = true

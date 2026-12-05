@@ -1,0 +1,108 @@
+name: Build Hex Mine APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hex-mine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.HEX_MINE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.HEX_MINE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HEX_MINE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HEX_MINE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "HEX_MINE_KEYSTORE_BASE64 is not set" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/hex-mine"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hex-mine/hex-mine.jks"
+          cat > "$RUNNER_TEMP/hex-mine/keystore.properties" <<EOF
+          storeFile=$RUNNER_TEMP/hex-mine/hex-mine.jks
+          keyAlias=$KEY_ALIAS
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          EOF
+          echo "HEX_ANDROID_KEYSTORE_PROPERTIES=$RUNNER_TEMP/hex-mine/keystore.properties" >> "$GITHUB_ENV"
+
+      - name: Run unit tests
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest testReleaseUnitTest
+
+      - name: Build the signed release APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --stacktrace assembleRelease \
+            -PhexVersionCode=${{ github.run_number }} \
+            -PhexVersionName=0.2.3-mine.${{ github.run_number }}
+
+      - name: Upload the APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hex-mine-apk-${{ github.run_number }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Publish the GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          asset="hex-mine-${RUN_NUMBER}.apk"
+          tag="build-${RUN_NUMBER}"
+          title="Hex Mine build ${RUN_NUMBER}"
+          notes="Built from commit ${COMMIT_SHA:0:7}."
+          cp "$apk" "$asset"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber
+          else
+            gh release create "$tag" "$asset" \
+              --title "$title" \
+              --notes "$notes" \
+              --latest
+          fi
