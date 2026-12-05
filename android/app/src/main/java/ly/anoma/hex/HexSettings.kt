@@ -1,11 +1,13 @@
 package ly.anoma.hex
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -158,6 +161,25 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val signature = remember(revision) { speech.signature }
     val currentModel = remember(revision) { speech.model }
     val pendingModel = remember(revision) { speech.pendingModel }
+    // A live, on-screen sample of what the chosen model costs while a dictation is in progress.
+    var liveStats by remember { mutableStateOf("") }
+    LaunchedEffect(phase, currentModel) {
+        if (phase == SpeechPhase.Idle) { liveStats = ""; return@LaunchedEffect }
+        var lastCpu = Process.getElapsedCpuTime()
+        var lastWall = System.nanoTime()
+        while (true) {
+            delay(500)
+            val wall = System.nanoTime()
+            val cpu = Process.getElapsedCpuTime()
+            val wallMs = (wall - lastWall) / 1_000_000.0
+            val percent = if (wallMs > 0) ((cpu - lastCpu) * 100.0 / wallMs).toInt().coerceIn(0, 999) else 0
+            val memory = (context.getSystemService(ActivityManager::class.java)
+                ?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()?.totalPss ?: 0) / 1024
+            liveStats = "CPU $percent% · RAM $memory MB · ${currentModel.label}"
+            lastCpu = cpu
+            lastWall = wall
+        }
+    }
     val base = ModelStore.base.state.collectAsState().value
     val english = ModelStore.english.state.collectAsState().value
     // A model picked before its download finished is selected as soon as that file is installed.
@@ -322,6 +344,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     else -> R.string.home_finish
                                 }), inverted = true, weight = FontWeight.SemiBold)
                             }
+                            if (liveStats.isNotEmpty()) Box(Modifier.widthIn(max = 150.dp).fillMaxHeight().padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center) { Label(liveStats, inverted = true, size = 11, lines = 2) }
                             if (phase != SpeechPhase.Idle) Box(Modifier.fillMaxHeight().width(68.dp).clickable(role = Role.Button) { cancel() },
                                 contentAlignment = Alignment.Center) { Label(stringResource(R.string.home_cancel), inverted = true, size = 14) }
                         }
@@ -754,11 +778,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 modelAction(state) != null -> stringResource(modelAction(state)!!)
                                 else -> ""
                             }
+                            val note = "${item.size} · ${item.accuracy} · ${item.language}" +
+                                if (loading != null) " · Downloading ${loading.percent}%" else ""
                             Column(Modifier.fillMaxWidth()) {
-                                Entry("${item.label} · ${item.origin}",
-                                    "${item.size} · ${item.accuracy} · ${item.language}" +
-                                        if (loading != null) " · Downloading ${loading.percent}%" else "",
-                                    value, action = {
+                                Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.weight(1f).clickable(role = Role.Button) {
                                         fun select() { speech.model = item; speech.pendingModel = null; open(Page.Dictation) }
                                         when {
                                             item.store == null -> select()
@@ -770,7 +795,20 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                                 speech.pendingModel = item; item.store.download(context)
                                             }
                                         }
-                                    }, noteLines = if (loading != null) 3 else 2)
+                                    }) {
+                                        Column {
+                                            Label("${item.label} · ${item.origin}", weight = FontWeight.Medium)
+                                            Label(note, size = 13, muted = true, lines = if (loading != null) 3 else 2)
+                                        }
+                                    }
+                                    if (selected) Label("✓", muted = true, size = 15)
+                                    else if (value.isNotEmpty()) Label(value, muted = true, size = 15)
+                                    if (state == ModelStore.State.Ready && item.store != null) Action("Delete") {
+                                        item.store.delete(context)
+                                        if (currentModel == item) { speech.model = DictationModel.WhisperTiny; speech.pendingModel = null }
+                                        SpeechModel.releaseSoon()
+                                    }
+                                }
                                 if (loading != null) LinearProgressIndicator(progress = { loading.percent / 100f },
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
                                     color = colorResource(R.color.ink), trackColor = colorResource(R.color.rule))
