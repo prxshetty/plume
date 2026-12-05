@@ -26,16 +26,13 @@ internal interface Recognizer {
     fun abort(job: Long) {}
     /** [job]'s decode times for Labs › Diagnostics, once it has run; null for another or none. */
     fun spent(job: Long): SpeechModel.Spent? = null
-    /** A dictation's durations once it went in, with the options it started with (Labs › Pick the English model for this
-     * phone). */
-    fun timed(times: DictationTimes, options: SpeechOptions) {}
 }
 
 /** Shown when a shortage of memory sent an English dictation to today's model; at most once a day. */
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
 internal class LocalSpeech(private val app: Context) : Recognizer {
-    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, engineFor(options))
+    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, options.model)
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
@@ -43,7 +40,6 @@ internal class LocalSpeech(private val app: Context) : Recognizer {
     }
     override fun abort(job: Long) = SpeechModel.abort(job)
     override fun spent(job: Long) = SpeechModel.spent(job)
-    override fun timed(times: DictationTimes, options: SpeechOptions) = ModelChoiceStore(app).dictated(times, options)
 
     private fun lowMemoryNoteDue(): Boolean {
         val prefs = app.getSharedPreferences("speech", Context.MODE_PRIVATE)
@@ -111,10 +107,10 @@ internal object SpeechModel {
     /** Models opened since the process started (today's or the faster one), so a caller can tell whether a load read one. */
     private var opened = 0L
 
-    @Synchronized fun prepare(app: Context, engine: Engine): Boolean {
+    @Synchronized fun prepare(app: Context, model: DictationModel): Boolean {
         val before = opened
-        if (engine == Engine.Standard || openEnglish(app) != null) { load(app); ensurePool() }
-        keep()
+        if (model.engine == Engine.English && openEnglish(app) == null) keep()
+        else { load(app, if (model.engine == Engine.English) DictationModel.WhisperSmall else model); ensurePool(); keep() }
         return opened != before
     }
 
@@ -140,9 +136,10 @@ internal object SpeechModel {
     @Synchronized fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Decoded {
         val before = opened
         decodeAt = 0L; decodeCpu = -1L; whisperRan = false
+        val fallback = if (options.model.engine == Engine.English) DictationModel.WhisperSmall else options.model
         val decoded = transcribe(engineFor(options), pcm, count, { abandoned == job },
             english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
-            standard = { audio, n -> decodeStandard(app, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
+            standard = { audio, n -> decodeStandard(app, fallback, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
                 whisperPrompt(options.recognitionHints), job) })
         val ended = System.nanoTime()
         val started = if (decodeAt != 0L) decodeAt else ended
@@ -192,17 +189,18 @@ internal object SpeechModel {
         return model.index(word) >= 0 && (model.capitals?.percent(word) ?: -1) < 0 && model.spellings?.of(word) == null
     }
 
-    private fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
-        val small = load(app)
+    private fun decodeStandard(app: Context, model: DictationModel, pcm: ShortArray, count: Int, language: String,
+                               translate: Boolean, prompt: String?, job: Long): String? {
+        val usable = load(app, model)
         ensurePool()
         decodeStarts()
         // whisper.cpp's timings belong to this decode only once one ran; with no model they are an earlier one's.
         if (handle != 0L) whisperRan = true
-        var bytes = if (handle != 0L) Whisper.decode(handle, small, pcm, count, threads, language, translate, prompt, job) else null
+        var bytes = if (handle != 0L) Whisper.decode(handle, usable && model.shortWindow, pcm, count, threads, language, translate, prompt, job) else null
         // Unusable downloaded weights are removed and fall back to the bundled model.
-        if (bytes == null && small && abandoned != job) {
+        if (bytes == null && !usable && model.store != null && abandoned != job) {
             unload()
-            ModelStore.small.delete(app)
+            model.store.delete(app)
             if (open(app, null)) { whisperRan = true; bytes = Whisper.decode(handle, false, pcm, count, threads, language, translate, prompt, job) }
         }
         return bytes?.decodeToString()?.trim()
@@ -214,21 +212,21 @@ internal object SpeechModel {
      * every graph, ggml's default). Each run makes its own pool on the calling thread (the test's), so its workers take
      * that thread's name, which is how the core sampler finds them, and frees it afterwards: no worker the test made,
      * pinned or not, outlives the run, and dictation makes its own pool again on its own thread when it next starts. */
-    @Synchronized fun measure(app: Context, pcm: ShortArray, threads: Int, pool: Int, mask: Long, job: Long): Measured? {
-        val small = load(app)
+    @Synchronized fun measure(app: Context, model: DictationModel, pcm: ShortArray, threads: Int, pool: Int, mask: Long, job: Long): Measured? {
+        val downloaded = load(app, model)
         if (handle == 0L) return null
         try {
             Whisper.threadPool(handle, 0, 0)
             if (pool > 0 && !Whisper.threadPool(handle, pool, mask)) return null
             val cpu = android.os.Process.getElapsedCpuTime()
             val started = System.nanoTime()
-            val bytes = Whisper.decode(handle, small, pcm, pcm.size, threads, "en", false, null, job)
+            val bytes = Whisper.decode(handle, downloaded && model.shortWindow, pcm, pcm.size, threads, "en", false, null, job)
             val wall = (System.nanoTime() - started) / 1_000_000
             val processor = android.os.Process.getElapsedCpuTime() - cpu
             val timings = Whisper.timings()
             keep()
             return if (bytes == null || timings == null) null
-                else Measured(small, wall, processor, timings, bytes.decodeToString().trim())
+                else Measured(downloaded, wall, processor, timings, bytes.decodeToString().trim())
         } finally {
             // This run's pool goes, whatever the decode did: its workers exit (they were pinned on a fast-cores run), and the
             // thread that measured had its own affinity put back by decode. Dictation's next start makes its pool again.
@@ -260,15 +258,17 @@ internal object SpeechModel {
 
     @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish() }
 
-    /** Returns whether the downloaded model is the one loaded. */
-    private fun load(app: Context): Boolean {
-        val installed = ModelStore.small.installed(app)?.absolutePath
-        if (handle != 0L && loaded == (installed ?: "")) return installed != null
+    /** Loads [model] and returns whether the downloaded model (not the bundled one) is the one loaded. A model whose
+     * file is missing or unverified falls back to the bundled tiny model, as Hex has always done. */
+    private fun load(app: Context, model: DictationModel): Boolean {
+        val installed = model.store?.installed(app)?.absolutePath
+        val wanted = installed ?: ""
+        if (handle != 0L && loaded == wanted && (model.store == null || installed != null)) return installed != null
         unload(); freeEnglish()
-        val path = ModelStore.small.verified(app)?.absolutePath
+        val path = model.store?.verified(app)?.absolutePath
         if (path != null) {
             if (open(app, path)) return true
-            ModelStore.small.delete(app)
+            model.store.delete(app)
         }
         open(app, null)
         return false

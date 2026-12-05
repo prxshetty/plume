@@ -19,9 +19,9 @@ import ly.anoma.hex.diagnostics.cpuRanges
 import ly.anoma.hex.diagnostics.fastCores
 import ly.anoma.hex.diagnostics.frequency
 import ly.anoma.hex.diagnostics.FASTER_MODE
-import ly.anoma.hex.diagnostics.fasterEnglishLine
+import ly.anoma.hex.diagnostics.speechModelLine
 import ly.anoma.hex.diagnostics.libraryLabel
-import ly.anoma.hex.speech.Engine
+import ly.anoma.hex.speech.DictationModel
 import ly.anoma.hex.speech.fastCoreMask
 import ly.anoma.hex.diagnostics.report
 import ly.anoma.hex.diagnostics.taskStat
@@ -328,10 +328,8 @@ class StripTextTest {
         assertTrue(report.contains("    clocks while it ran: cpu 0-3 1.8–2.4 GHz"))
         assertTrue(report.contains("  text: And so my fellow Americans, ask not. (every run)\n"))
         assertTrue(report.contains("  faster English dictation text: And so, my fellow Americans, ask not. (every run)\n"))
-        assertEquals("Faster English dictation: on, downloaded; the dictation language now uses faster dictation",
-            fasterEnglishLine(true, true, Engine.English))
-        assertEquals("Faster English dictation: on, not downloaded; the dictation language now uses standard dictation",
-            fasterEnglishLine(true, false, Engine.English))
+        assertEquals("Speech model: Parakeet 110M (TDT-CTC Q8_0), 135 MB, 0.00% word error rate, English",
+            speechModelLine(DictationModel.Parakeet))
     }
     @Test fun undoBesideANoteIsItsIconSoTheNoteKeepsTheLine() {
         // "Stopped at 1 minute" or the low-memory note shares the line with Undo: the chip drops its words, the note

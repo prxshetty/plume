@@ -129,7 +129,6 @@
     <string name="settings_privacy_lab_fixes">Dikte ettikten sonra düzelttiğiniz kelime çiftleri. Labs\'taki “Hex\'in öğrendiklerini sil” bunları kaldırır.</string>
     <string name="settings_privacy_lab_touch">Her tuşa dokunduğunuz yerin ortalaması. Labs\'taki “Hex\'in öğrendiklerini sil” bunu kaldırır.</string>
     <string name="settings_privacy_lab_fast_taps">Hızlı dokunuşların ne kadar esnek okunacağını belirten tek bir sayı; geri aldığınız otomatik düzeltmelerden ve seçtiğiniz düzeltmelerden ayarlanır. Kapatmak veya Labs\'taki “Hex\'in öğrendiklerini sil” onu sıfırlar.</string>
-    <string name="settings_privacy_lab_model">Yalnızca son diktelerinizin yazıya dökülme süresinin konuşma sürenize oranı ve birkaç sayım; asla kelimeler veya ses değil. Kapatmak bunları siler.</string>
     <string name="settings_privacy_lab_clipboard">Kopyaladıklarınızı okur ve son 20 metni, sabitlemediğiniz sürece her birini bir saat tutar; bir uygulamanın hassas olarak işaretlediği metinleri ve bir parola alanı açıkken kopyalanan her şeyi atlar. Kapatmak bunları siler.</string>
     <string name="settings_privacy_lab_words">İçe aktarmayı seçtiğiniz bir dosyadaki kelimeler. Kapatmak önerileri durdurur; “İçe aktarılan kelimeleri kaldır” bunları siler.</string>
     <string name="settings_privacy_lab_learned">Yazdığınız gibi bıraktığınız kelimeler; diğer klavyelerin de okuyabildiği Android\'in kişisel sözlüğüne eklenir. Onları oradan kaldırın veya Hex bir kelime eklediğinde gösterdiği satıra dokunun; Hex\'i kaldırmak bunları silmez.</string>

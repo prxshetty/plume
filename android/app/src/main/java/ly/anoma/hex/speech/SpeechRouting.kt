@@ -1,14 +1,14 @@
 package ly.anoma.hex.speech
 
-/** The model a dictation runs on: today's ([Standard]) or Labs › Faster English dictation's ([English]). */
+/** The engine a dictation runs on: Whisper ([Standard]) or Parakeet ([English]). */
 internal enum class Engine { Standard, English }
 
-/** Faster English dictation takes English, and only English, decided from the options captured when the dictation
- * started, so changing the language before it finishes doesn't move it. Paste in English (translating Spanish) stays
- * with today's model: the faster one only writes the English it hears. So does Automatic choosing among several
- * languages (Labs › Automatic listens for the language): which one was spoken is known only once today's model heard it. */
+/** Parakeet writes English only. A dictation whose language changed while it recorded still uses the engine chosen at
+ * the start. Paste in English (translating Spanish) keeps Whisper, as does Automatic listening among several languages:
+ * which one was heard is known only once Whisper has decoded the audio. The chosen model is otherwise honoured exactly. */
 internal fun engineFor(options: SpeechOptions): Engine =
-    if (options.fastEnglish && options.spoken == DictationLanguage.English && !options.translate && options.candidates.size <= 1)
+    if (options.model.engine == Engine.English && options.spoken == DictationLanguage.English &&
+        !options.translate && options.candidates.size <= 1)
         Engine.English else Engine.Standard
 
 /** Why the faster model couldn't run: no verified file (missing, or failing its SHA-256), Android short of memory for

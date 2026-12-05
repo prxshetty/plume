@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         for (name in listOf(Settings.Secure.DEFAULT_INPUT_METHOD, Settings.Secure.ENABLED_INPUT_METHODS))
             contentResolver.registerContentObserver(Settings.Secure.getUriFor(name), false, changed)
         refresh()
+        ModelStore.base.refresh(this)
         ModelStore.small.refresh(this)
         ModelStore.english.refresh(this)
         setContent {
@@ -122,7 +123,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(page == 2) { go(1) }
                 BackHandler(page == 1 && setup.ready) { go(3) }
                 val model = ModelStore.small.state.collectAsState().value
-                if (page == 3) HexSettings(setup, speech, typing, model, ::modelRowAction,
+                if (page == 3) HexSettings(setup, speech, typing, model,
                     phase, transcript, notice, ::dictate, { capture.cancel(sound = true) }, { transcript = "" }, { go(it) },
                     { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
                     startPage = startPage)
@@ -172,11 +173,7 @@ class MainActivity : ComponentActivity() {
             permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
-    override fun onResume() {
-        super.onResume(); refresh(); Updates.appOpened(this)
-        // Labs › Pick the English model for this phone acts here, on a Hex screen, never from the keyboard.
-        ModelChoiceStore(this).opened()
-    }
+    override fun onResume() { super.onResume(); refresh(); Updates.appOpened(this) }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
