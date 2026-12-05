@@ -45,6 +45,7 @@ internal class LocalSpeech(private val app: Context) : Recognizer {
     private val chunk = ShortBuffer.allocate(3200) // 200 ms at 16 kHz
 
     override fun prepare(options: SpeechOptions): Boolean {
+        synchronized(streamLock) { chunk.clear() }
         val loaded = SpeechModel.prepare(app, options.model)
         streamHandle = SpeechModel.englishHandle()
         streamJob = System.nanoTime()

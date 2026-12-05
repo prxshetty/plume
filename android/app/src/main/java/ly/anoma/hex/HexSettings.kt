@@ -853,9 +853,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 val name = stringResource(label)
                                 val ms = currentModel.latencyMs.getOrNull(i)
-                                Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "") {
-                                    speech.setLatency(currentModel, i)
-                                }
+                                Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "",
+                                    action = { speech.setLatency(currentModel, i) })
                             }
                     }
                     Page.Language, Page.Layout -> Card {
