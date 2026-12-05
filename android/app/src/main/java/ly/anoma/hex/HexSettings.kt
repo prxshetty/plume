@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -742,28 +743,38 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.SpeechModel -> Card {
                         @Composable fun row(item: DictationModel, state: ModelStore.State?) {
+                            val loading = state as? ModelStore.State.Loading
                             val selected = item == currentModel && (item.store == null || state == ModelStore.State.Ready)
                             val waiting = item == pendingModel
                             val value = when {
                                 selected -> "✓"
+                                loading != null -> "${loading.percent}%"
                                 waiting -> "…"
                                 state == null -> ""
                                 modelAction(state) != null -> stringResource(modelAction(state)!!)
                                 else -> ""
                             }
-                            Entry("${item.label} · ${item.origin}", "${item.size} · ${item.accuracy} · ${item.language}", value, action = {
-                                fun select() { speech.model = item; speech.pendingModel = null; open(Page.Dictation) }
-                                when {
-                                    item.store == null -> select()
-                                    state == ModelStore.State.Ready -> select()
-                                    state == ModelStore.State.WaitingForWifi -> {
-                                        speech.pendingModel = item; item.store.useMobileData(context)
-                                    }
-                                    state is ModelStore.State.Retry || state == ModelStore.State.Available -> {
-                                        speech.pendingModel = item; item.store.download(context)
-                                    }
-                                }
-                            })
+                            Column(Modifier.fillMaxWidth()) {
+                                Entry("${item.label} · ${item.origin}",
+                                    "${item.size} · ${item.accuracy} · ${item.language}" +
+                                        if (loading != null) " · Downloading ${loading.percent}%" else "",
+                                    value, action = {
+                                        fun select() { speech.model = item; speech.pendingModel = null; open(Page.Dictation) }
+                                        when {
+                                            item.store == null -> select()
+                                            state == ModelStore.State.Ready -> select()
+                                            state == ModelStore.State.WaitingForWifi -> {
+                                                speech.pendingModel = item; item.store.useMobileData(context)
+                                            }
+                                            state is ModelStore.State.Retry || state == ModelStore.State.Available -> {
+                                                speech.pendingModel = item; item.store.download(context)
+                                            }
+                                        }
+                                    }, noteLines = if (loading != null) 3 else 2)
+                                if (loading != null) LinearProgressIndicator(progress = { loading.percent / 100f },
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                                    color = colorResource(R.color.ink), trackColor = colorResource(R.color.rule))
+                            }
                         }
                         row(DictationModel.WhisperTiny, null)
                         Rule(); row(DictationModel.WhisperBase, base)
