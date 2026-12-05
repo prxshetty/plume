@@ -751,7 +751,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 modelAction(state) != null -> stringResource(modelAction(state)!!)
                                 else -> ""
                             }
-                            Entry("${item.label} · ${item.origin}", "${item.size} · ${item.accuracy} · ${item.language}", value) {
+                            Entry("${item.label} · ${item.origin}", "${item.size} · ${item.accuracy} · ${item.language}", value, action = {
                                 fun select() { speech.model = item; speech.pendingModel = null; open(Page.Dictation) }
                                 when {
                                     item.store == null -> select()
@@ -763,7 +763,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         speech.pendingModel = item; item.store.download(context)
                                     }
                                 }
-                            }
+                            })
                         }
                         row(DictationModel.WhisperTiny, null)
                         Rule(); row(DictationModel.WhisperBase, base)
