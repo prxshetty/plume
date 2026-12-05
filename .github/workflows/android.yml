@@ -94,7 +94,7 @@ jobs:
             -PhexVersionName=0.2.3-mine.${{ github.run_number }}
 
       - name: Upload the APK as a workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: hex-mine-apk-${{ github.run_number }}
           path: android/app/build/outputs/apk/release/app-release.apk
