@@ -246,6 +246,7 @@ internal class MicCapture(
      * was heard is transcribed. */
     fun finish() {
         val ticket = active ?: return
+        Log.d(LOG_TAG, "finish ($place, job=${ticket.job}, background=${ticket.background})")
         if (ticket.tickAt == 0L) ticket.tickAt = System.nanoTime()
         ticket.finish = true
         publish(SpeechPhase.Transcribing)
