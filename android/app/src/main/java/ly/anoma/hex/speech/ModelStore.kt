@@ -167,6 +167,20 @@ internal class ModelStore private constructor(private val name: String, private 
     private fun forgetMobileData(app: Context) = choices(app).edit().remove("$name.mobileData").apply()
 
     /** Downloads now on mobile data too (the waiting row's action). */
+    /** Cancels a download under way or waiting for Wi-Fi, dropping its partial file but leaving any installed file. */
+    @Synchronized fun cancel(context: Context) {
+        val app = context.applicationContext
+        generation++
+        running = false
+        waiting = false
+        checked = null
+        partIn(app.noBackupFilesDir).delete()
+        network?.let { app.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
+        network = null
+        forgetMobileData(app)
+        progress.value = if (installed(app) != null) State.Ready else State.Available
+    }
+
     @Synchronized fun useMobileData(context: Context) {
         val app = context.applicationContext
         choices(app).edit().putBoolean("$name.mobileData", true).apply()
