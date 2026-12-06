@@ -22,10 +22,15 @@ class StreamingTextTest {
     }
 
     @Test fun aCutKeepsOnlyTheWordsSaidAfterIt() {
-        assertEquals("and more", transcriptAfterCut("hello world and more", "hello world".length))
+        assertEquals("and more", transcriptAfterPrefix("hello world and more", "hello world"))
     }
 
     @Test fun noCutKeepsTheWholeTranscript() {
-        assertEquals("hello world", transcriptAfterCut("hello world", 0))
+        assertEquals("hello world", transcriptAfterPrefix("hello world", ""))
+    }
+
+    @Test fun aRevisedTentativeTailIsNotDuplicated() {
+        // The model first offered "hello wor", then finalized "hello world": only the new tail goes in.
+        assertEquals("ld", transcriptAfterPrefix("hello world", "hello wor"))
     }
 }

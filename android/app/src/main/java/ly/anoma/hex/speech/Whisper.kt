@@ -35,7 +35,7 @@ internal interface Recognizer {
     fun abort(job: Long) {}
     /** The person edited the live provisional text: remember where the stream was cut so only the words said after
      * that point go in at ✓. */
-    fun cut() {}
+    fun cut(published: String) {}
     /** Frees any thread the recognizer owns when its host goes away. */
     fun close() {}
     /** [job]'s decode times for Labs › Diagnostics, once it has run; null for another or none. */
@@ -53,12 +53,14 @@ internal fun streamingFinalText(bytes: ByteArray?): String {
     return (committed + tentative).trim()
 }
 
-/** What a dictation that was cut short by an edit still owes the field: the words said after the cut. The cut is a
- * character count, not a string: a formatting difference must not return the whole rolling transcript and duplicate it. */
-internal fun transcriptAfterCut(text: String, cutChars: Int): String = when {
-    cutChars <= 0 -> text
-    text.length > cutChars -> text.substring(cutChars).trimStart()
-    else -> ""
+/** What a dictation that was cut short still owes the field: whatever the final text adds after the raw prefix that
+ * was already published. A longest common prefix tolerates the model revising its tentative tail. */
+internal fun transcriptAfterPrefix(text: String, published: String): String {
+    if (published.isEmpty()) return text
+    val limit = minOf(text.length, published.length)
+    var same = 0
+    while (same < limit && text[same] == published[same]) same++
+    return text.substring(same)
 }
 
 internal class LocalSpeech(private val app: Context, private val place: DictationPlace) : Recognizer {
@@ -78,7 +80,8 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
     private var lastPublishAt = 0L
     private var lastPublished = ""
     /** Where a live span was detached by an edit: only what was said after it goes in at ✓. */
-    @Volatile private var cutChars = 0
+    /** Raw transcript already published to the field; the final decode only adds what follows its common prefix. */
+    @Volatile private var publishedRaw = ""
 
     override fun prepare(options: SpeechOptions): Boolean {
         val wasStreaming = streaming
@@ -89,7 +92,7 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
         feedFailures = 0
         lastPublishAt = 0L
         lastPublished = ""
-        cutChars = 0
+        publishedRaw = ""
         val loaded = SpeechModel.prepare(app, options.model)
         streamHandle = SpeechModel.englishHandle()
         nativeSession = System.nanoTime()
@@ -171,10 +174,11 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
         LiveTranscript.clear(LiveTranscript.job.value)
     }
 
-    override fun cut() { cutChars = LiveTranscript.committed.value.length }
+    /** The keyboard cut the live span at [published] (Enter, an edit, or a hide). The final answer only owes the
+     * field what the model adds after that raw text. */
+    override fun cut(published: String) { publishedRaw = published }
 
-    /** Only the words after an edit that detached the live span; the whole text when nothing was cut. */
-    private fun afterCut(text: String) = transcriptAfterCut(text, cutChars)
+    private fun afterCut(text: String) = transcriptAfterPrefix(text, publishedRaw)
 
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         if (streaming) {
@@ -198,7 +202,7 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
             streamReadyFlag = false
             LiveTranscript.clear(job)
             val text = afterCut(streamingFinalText(bytes))
-            Log.d("HexSpeech", "finalize ($place): bytes=${bytes?.size ?: -1} chars=${text.length} cutChars=$cutChars")
+            Log.d("HexSpeech", "finalize ($place): bytes=${bytes?.size ?: -1} chars=${text.length} publishedChars=${publishedRaw.length}")
             return Heard(text)
         }
         val decoded = SpeechModel.decode(app, pcm, count, options, job)

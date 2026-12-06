@@ -283,7 +283,7 @@ internal class MicCapture(
     fun liveJob() = active?.job ?: queue.firstOrNull()?.job ?: 0L
 
     /** The keyboard detached from a provisional span the person edited: only words said after this point go in at ✓. */
-    fun cut() = recognizer.cut()
+    fun cut(published: String) = recognizer.cut(published)
 
     /** The keyboard's field went away: a recording stops as with ✓ and is still transcribed, and nothing of it is shown
      * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it.

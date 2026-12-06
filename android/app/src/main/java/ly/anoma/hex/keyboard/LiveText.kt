@@ -1,5 +1,7 @@
 package ly.anoma.hex.keyboard
 
+import ly.anoma.hex.speech.transcriptAfterPrefix
+
 /** The live transcript is Android's composing text: a new composition replaces the old one wherever the cursor is,
  * so Enter, cursor moves and the engine's own commits need no offsets of ours to go stale.
  *
@@ -22,13 +24,8 @@ internal object LiveText {
         target.finishComposingText()
     }
 
-    /** A rolling snapshot after a cut contains [cutChars] characters already committed in the field. Position, not
-     * string equality: a formatting difference must not make the span grow to the whole transcript (and then erase it). */
-    fun afterCut(text: String, cutChars: Int): String = when {
-        cutChars <= 0 -> text
-        text.length > cutChars -> text.substring(cutChars).trimStart()
-        else -> ""
-    }
+    /** A rolling snapshot after a cut already has [published] in the field: show only what the model adds after it. */
+    fun afterCut(text: String, published: String) = transcriptAfterPrefix(text, published)
 
     /** Whether [published] is still intact near the cursor. Edits outside the span leave it intact; an edit inside
      * the span changes it, and inserting a full rolling snapshot there would duplicate what was already said. */

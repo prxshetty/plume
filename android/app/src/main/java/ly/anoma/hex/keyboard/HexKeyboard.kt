@@ -124,7 +124,11 @@ class HexKeyboard : InputMethodService() {
     private val field = DictationField()
     /** The composing region holding the live streaming transcript. [cut] is the committed prefix at a point where the
      * composition was finished (Enter, or an edit inside it): later snapshots show only the words after it. */
-    private class LiveSpan(val job: Long, val app: String?, var text: String, val cutChars: Int = 0)
+    private class LiveSpan(val job: Long, val app: String?, var text: String, val published: String = "")
+    /** The composing text taken out of the field when the keyboard hid, to be pasted on return. [published] is the
+     * raw transcript already in the field before it; [text] is only the part we removed. */
+    private class StreamCache(val text: String, val published: String, val app: String?, val job: Long)
+    private var streamCache: StreamCache? = null
     private var liveSpan: LiveSpan? = null
     private val liveTarget by lazy { InputConnectionTarget(this) }
     /** The IME is not a LifecycleOwner: its own scope collects live snapshots while the service is alive. */
@@ -420,7 +424,7 @@ class HexKeyboard : InputMethodService() {
         // The keyboard came back over a dictation still recording or transcribing: show its real phase, not the idle hint.
         showStatus(capture.phase, null)
         Log.d("HexSpeech", "onStartInputView phase=${capture.phase} liveJob=${capture.liveJob()} snapshotJob=${LiveTranscript.job.value} chars=${LiveTranscript.text.value.length}")
-        if (capture.returnedFromHide()) syncLiveOnReturn()
+        pasteCachedOnReturn()
         // A dictation kept recording while the keyboard was hidden: the buffered snapshot goes into this field now,
         // and later snapshots replace it. Never append it to the transcript that follows.
         showLive(LiveTranscript.text.value, LiveTranscript.job.value)
@@ -675,29 +679,43 @@ class HexKeyboard : InputMethodService() {
     private fun showLevel(level: Float) {
         bar?.setLevel(level); view?.setLevel(level)
     }
+    /** The keyboard hid: take the provisional text out of the field and hold it for the return, so it is pasted
+     * exactly once. [published] stays as the raw transcript already in the field from earlier segments. */
+    private fun cacheLiveOnHide() {
+        val span = liveSpan ?: return
+        if (currentInputConnection == null || streamCache != null) return
+        LiveText.clear(liveTarget)
+        streamCache = StreamCache(span.text, span.published, currentInputEditorInfo?.packageName, span.job)
+        capture.cut(span.published + span.text)
+        liveSpan = null
+        Log.d("HexSpeech", "cached live span: ${span.text.length} chars")
+    }
+
+    /** Back in the same app: paste the cached text through the normal post-processing path, then compose only
+     * words said after the return. A different app or a password field never receives a cached dictation. */
+    private fun pasteCachedOnReturn() {
+        val cache = streamCache ?: return
+        streamCache = null
+        if (cache.job != capture.liveJob() || engine.secure || currentInputConnection == null) return
+        if (cache.app != currentInputEditorInfo?.packageName) return
+        insertSpoken(cache.text, cache.text, preferences.options(null))
+        val published = cache.published + cache.text
+        capture.cut(published)
+        liveSpan = LiveSpan(cache.job, cache.app, "", published)
+        Log.d("HexSpeech", "pasted cached span: ${cache.text.length} chars")
+    }
+
     /** Finishes the live composition as ordinary text and remembers the cut, so later snapshots only show the words
      * said after it and ✓ only inserts those. Used when the person edits inside the composition and before Enter
      * commits text (commitText would replace the composition with the line break). */
     private fun cutLive(span: LiveSpan?) {
         if (span == null) return
+        // Everything the model has said so far is now ordinary text in the field (or cached for a hide).
+        val published = LiveTranscript.text.value.ifEmpty { span.published + span.text }
         LiveText.remove(liveTarget)
-        capture.cut()
-        liveSpan = LiveSpan(span.job, span.app, "", LiveTranscript.committed.value.length)
-    }
-
-    /** After a hide, the app may have dropped our composing region. Decide from the text actually in the field
-     * whether to show the whole snapshot again or only the words said since the hide. */
-    private fun syncLiveOnReturn() {
-        val span = liveSpan ?: return
-        val committed = LiveTranscript.committed.value
-        if (committed.isEmpty() || !LiveText.contains(liveTarget, committed)) {
-            // The field no longer holds what was said before the hide: restore the whole rolling snapshot.
-            liveSpan = null
-            Log.d("HexSpeech", "live return: restoring full snapshot (${LiveTranscript.text.value.length} chars)")
-            return
-        }
-        liveSpan = LiveSpan(span.job, span.app, "", committed.length)
-        Log.d("HexSpeech", "live return: keeping ${committed.length} committed chars, new words only")
+        capture.cut(published)
+        liveSpan = LiveSpan(span.job, span.app, "", published)
+        Log.d("HexSpeech", "live cut: published=${published.length} chars")
     }
 
     /** Enter's commitText replaces the composing text with "\n": commit ours first, then start a new composition. */
@@ -725,7 +743,7 @@ class HexKeyboard : InputMethodService() {
             liveSpan = null
         }
         val span = liveSpan
-        val display = LiveText.afterCut(text, span?.cutChars ?: 0)
+        val display = LiveText.afterCut(text, span?.published.orEmpty())
         if (display.isEmpty() || display == span?.text) return
         if (!LiveText.replace(liveTarget, span?.text.orEmpty(), display)) {
             // An edit inside the composition: leave the person's text alone and show only words said after it.
@@ -734,7 +752,7 @@ class HexKeyboard : InputMethodService() {
             return
         }
         Log.d("HexSpeech", "keyboard live composed: chars=${display.length}")
-        liveSpan = LiveSpan(job, app, display, span?.cutChars ?: 0)
+        liveSpan = LiveSpan(job, app, display, span?.published.orEmpty())
     }
 
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden. A
@@ -812,9 +830,7 @@ class HexKeyboard : InputMethodService() {
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
         Log.d("HexSpeech", "leaveEditor gone=$fieldGone phase=${capture.phase} liveJob=${capture.liveJob()} snapshotChars=${LiveTranscript.text.value.length}")
-        // Commit the live composition into the field before the app takes the keyboard away: an app may drop a
-        // composing region that is still open, which used to erase everything said so far.
-        if (liveSpan != null && currentInputConnection != null) LiveText.remove(liveTarget)
+        cacheLiveOnHide()
         bar?.removeCallbacks(pendingLeave)
         viewing = false; watchClipboard()
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null

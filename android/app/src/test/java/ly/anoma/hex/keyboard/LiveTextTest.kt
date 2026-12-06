@@ -78,15 +78,15 @@ class LiveTextTest {
         LiveText.remove(field) // finished before Enter's commitText replaces the composing text
         field.commit("\n")
         assertTrue(LiveText.matches(field, "hello"))
-        val next = LiveText.afterCut("hello world", "hello".length)
+        val next = LiveText.afterCut("hello world", "hello")
         assertEquals("world", next)
         assertTrue(LiveText.replace(field, "", next))
         assertEquals("Hi hello\nworld", field.text)
     }
 
     @Test fun aCutLeavesOnlyTheWordsSaidAfterIt() {
-        assertEquals("and more", LiveText.afterCut("hello world and more", "hello world".length))
-        assertEquals("hello world", LiveText.afterCut("hello world", 0))
+        assertEquals("and more", LiveText.afterCut("hello world and more", "hello world"))
+        assertEquals("hello world", LiveText.afterCut("hello world", ""))
     }
 
     @Test fun aCursorMovedAwayKeepsTheOldSnapshotIntact() {
