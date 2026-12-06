@@ -62,10 +62,14 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var emojiSearch: Boolean
         get() = prefs.getBoolean(EMOJI_SEARCH, false)
         set(value) { prefs.edit().putBoolean(EMOJI_SEARCH, value).apply() }
-    /** Labs › Keyboard › Keyboard tools: emoji, paste, settings and undo in the strip, off by default. */
+    /** Labs › Keyboard › Keyboard tools: on when any individual strip tool is on. */
     var keyboardTools: Boolean
-        get() = prefs.getBoolean(KEYBOARD_TOOLS, false)
+        get() = STRIP_TOOLS.any(::stripTool)
         set(value) { prefs.edit().putBoolean(KEYBOARD_TOOLS, value).apply() }
+    /** Which of the strip's tools the user keeps. Each is independent; off by default. */
+    fun stripTool(name: String) = prefs.getBoolean("$STRIP_TOOL_PREFIX$name", false)
+    fun setStripTool(name: String, on: Boolean) { prefs.edit().putBoolean("$STRIP_TOOL_PREFIX$name", on).apply() }
+    fun anyStripTool() = STRIP_TOOLS.any(::stripTool)
     /** Labs › Keyboard › Keyboard tools between words: with Keyboard tools on, the tools take the strip's line after a
      * sentence ends, and a key at the strip's start swaps next words for them ([ly.anoma.hex.keyboard.KeyboardTools],
      * #3235). Off by default. */
@@ -251,7 +255,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         get() = KeyColor.of(prefs.getString(KEY_COLOR, null))
         set(value) { prefs.edit().putString(KEY_COLOR, value.key).apply() }
     /** The colours the keys are drawn in: [keyColor] while the lab is on, else Automatic. */
-    val drawnKeyColor get() = if (keyColors) keyColor else KeyColor.Automatic
+    val drawnKeyColor get() = keyColor
     /** Labs › Keyboard › Test keyboard on Home: the practice field moves from Keyboard to Home (#2801). Off by default. */
     var testKeyboardOnHome: Boolean
         get() = prefs.getBoolean(TEST_KEYBOARD_ON_HOME, false)
@@ -278,6 +282,8 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val EMOJI_SUGGESTIONS = "emojiSuggestions"
         const val EMOJI_SEARCH = "emojiSearch"
         const val KEYBOARD_TOOLS = "keyboardTools"
+        internal const val STRIP_TOOL_PREFIX = "stripTool_"
+        internal val STRIP_TOOLS = listOf("emoji", "paste", "clipboard", "settings", "undo")
         const val TOOLS_BETWEEN_WORDS = "toolsBetweenWords"
         const val SMART_QUOTES = "smartQuotes"
         const val SWIPE_DELETE_LETTERS = "swipeDeleteLetters"

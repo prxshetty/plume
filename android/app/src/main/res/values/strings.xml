@@ -99,6 +99,13 @@
     <string name="tools_offer_copied_needs">Turn on Keyboard tools to show copied text in the strip.</string>
     <string name="suggestion_emojis">Show emojis in the strip</string>
     <string name="suggestion_clipboard">Show clipboard in the strip</string>
+    <string name="strip_tool_emoji">Emoji key</string>
+    <string name="strip_tool_paste">Paste</string>
+    <string name="strip_tool_clipboard">Clipboard</string>
+    <string name="strip_tool_settings">Keyboard settings</string>
+    <string name="strip_tool_undo">Undo autocorrection</string>
+    <string name="tools_keyboard">Keyboard</string>
+    <string name="dictation_sounds_mute_detail">Silent and vibrate mute these sounds.</string>
     <string name="emoji_suggestions_off_note">Turn on Emoji suggestions to show emoji in the strip.</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_style">Style</string>

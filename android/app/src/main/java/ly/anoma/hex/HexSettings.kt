@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -24,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
@@ -278,7 +280,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var speechRequests by remember { mutableStateOf(SpeechRequests.enabled(context)) }
     val dictationSounds = remember(revision) { speech.dictationSounds }
     val soundSet = remember(revision) { speech.soundSet }
-    val keyColors = remember(revision) { typing.keyColors }
     val keyColor = remember(revision) { typing.keyColor }
     val holdDelay = remember(revision) { typing.holdDelay }
     val testOnHome = remember(revision) { typing.testKeyboardOnHome }
@@ -480,7 +481,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Card {
                             Label(stringResource(R.string.settings_advanced), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp, top = 10.dp))
-                            Rule()
                             Toggle(stringResource(R.string.signature), stringResource(R.string.signature_detail),
                                 signature) { speech.signature = it }
                             if (signature) {
@@ -550,8 +550,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(R.string.settings_keyboard_layout),
                                 if (selectedLayout == null) stringResource(R.string.settings_layout_follows, automatic.label) else null,
                                 selectedLayout?.label ?: stringResource(R.string.settings_automatic), { open(Page.Layout) })
-                            Rule(); Entry(stringResource(R.string.settings_appearance),
-                                stringResource(height.label), action = { open(Page.Appearance) })
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
                                 autoCapitalize) { typing.autoCapitalize = it }
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
@@ -569,11 +567,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.Appearance -> {
                         Card {
-                            Toggle(stringResource(R.string.key_colors), null, keyColors) { typing.keyColors = it }
-                            if (keyColors) {
-                                Rule(); Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
-                                    action = { open(Page.KeyColors) })
-                            }
+                            Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
+                                action = { open(Page.KeyColors) })
                             Rule()
                             Entry(stringResource(R.string.settings_keyboard_height),
                                 stringResource(R.string.settings_keyboard_height_detail), stringResource(height.label),
@@ -601,8 +596,15 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Label(stringResource(R.string.tools_suggestion_strip), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
                             Card {
-                                Toggle(stringResource(R.string.keyboard_tools), stringResource(R.string.keyboard_tools_detail),
-                                    keyboardTools) { typing.keyboardTools = it }
+                                listOf("emoji" to R.string.strip_tool_emoji, "paste" to R.string.strip_tool_paste,
+                                    "clipboard" to R.string.strip_tool_clipboard, "settings" to R.string.strip_tool_settings,
+                                    "undo" to R.string.strip_tool_undo).forEachIndexed { i, (key, label) ->
+                                    if (i != 0) Rule()
+                                    Toggle(stringResource(label), null, typing.stripTool(key)) { on ->
+                                        typing.setStripTool(key, on)
+                                        typing.keyboardTools = typing.anyStripTool()
+                                    }
+                                }
                                 Rule()
                                 Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
                                     toolsBetweenWords, enabled = keyboardTools, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
@@ -624,7 +626,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.password_manager_suggestions),
                                     stringResource(R.string.password_manager_suggestions_detail),
                                     passwordManager, enabled = keyboardTools) { typing.passwordManagerSuggestions = it }
-                                Rule()
+                            }
+                            Label(stringResource(R.string.tools_keyboard), muted = true, size = 14,
+                                mod = Modifier.padding(start = 16.dp))
+                            Card {
                                 Toggle(stringResource(R.string.smart_quotes), stringResource(R.string.smart_quotes_detail),
                                     smartQuotes) { typing.smartQuotes = it }
                                 Rule()
@@ -789,7 +794,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     Page.KeyColors -> Card {
                         KeyColor.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "", action = { typing.keyColor = it; open(Page.Appearance) })
+                            Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "",
+                                action = { typing.keyColor = it; open(Page.Appearance) },
+                                leading = {
+                                    Box(Modifier.size(18.dp).clip(CircleShape)
+                                        .background(if (it.keys == null) colorResource(R.color.key) else Color(it.keys.keyFill)))
+                                })
                         }
                     }
                     Page.HoldDelays -> Card {
@@ -982,10 +992,12 @@ private fun reflow(lines: List<String>) = buildString {
     }
 }
 @Composable internal fun Entry(title: String, note: String? = null, value: String = "›", action: (() -> Unit)? = null,
-                               titleLines: Int = 1, noteLines: Int = 2, enabled: Boolean = true) {
+                               titleLines: Int = 1, noteLines: Int = 2, enabled: Boolean = true,
+                               leading: (@Composable () -> Unit)? = null) {
     val click = if (action != null && enabled) Modifier.clickable(role = Role.Button, onClick = action) else Modifier
     Row(Modifier.fillMaxWidth().then(click).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        leading?.invoke()
         RowTitle(title, note, noteLines, titleLines, muted = !enabled)
         if (value.isNotEmpty()) Label(value, muted = !enabled, size = if (value == "›") 22 else 15)
     }

@@ -3,6 +3,7 @@ package ly.anoma.hex
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import ly.anoma.hex.speech.DictationSounds
 import ly.anoma.hex.speech.SoundSet
 
@@ -36,6 +37,9 @@ private val SoundSet.character get() = when (this) {
         if (!it) DictationSounds.release()
     }
     Entry(stringResource(R.string.dictation_sound), value = stringResource(set.label), enabled = on, action = pick)
+    Rule()
+    Label(stringResource(R.string.dictation_sounds_mute_detail), muted = true, size = 12, lines = 2,
+        mod = androidx.compose.ui.Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
 }
 
 /** The Sound page: desktop Hex's seven sets in its order. A tap chooses the set and plays a short dictation in it, and

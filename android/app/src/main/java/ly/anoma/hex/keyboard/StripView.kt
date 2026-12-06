@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Outline
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.text.TextPaint
 import android.text.TextUtils
@@ -15,7 +15,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -100,18 +99,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val copyExpired = Runnable { update() }
 
     private val well = FrameLayout(context)
-    /** Rounded reveal: the well grows out of the Hex key but keeps the strip's pill ends. */
-    private var revealFraction = 1f
-    private val wellOutline = object : ViewOutlineProvider() {
-        override fun getOutline(view: View, outline: Outline) {
-            val w = view.width
-            if (w <= 0) return
-            val shown = (w * revealFraction).roundToInt()
-            val left = if (hexKeyLeft) 0 else w - shown
-            val right = if (hexKeyLeft) shown else w
-            if (right > left) outline.setRoundRect(left, 0, right, view.height, pill / 2f)
-        }
-    }
     private val scope = DotScopeView(context)
     private val cancelKey = FrameLayout(context)
     private val hexKey = FrameLayout(context)
@@ -252,7 +239,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         addView(idleRow, LayoutParams(-1, -1))
 
         well.background = shape(color(R.color.sheet), pill / 2f)
-        well.outlineProvider = wellOutline
         well.clipToOutline = true
         well.addView(scope, LayoutParams(-1, -1).apply { marginStart = dp(10); marginEnd = dp(10) })
         // TalkBack says "Recording" as the bar appears and "Transcribing" when it changes (a live region:
@@ -452,7 +438,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val tools = if (fresh != null) emptyList() else KeyboardTools.tools(enabled = ime.feedback.keyboardTools,
             busy = busy, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
-            clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory })
+            clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
+            wanted = { ime.feedback.stripTool(it.name) })
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
@@ -553,21 +540,21 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         cancelKey.visibility = if (idle) GONE else VISIBLE
         mark.visibility = if (idle) VISIBLE else GONE
         hexFace.background = if (idle) pressable(android.graphics.Color.TRANSPARENT) else pressable(key)
-        revealFraction = 1f
-        well.invalidateOutline()
+        well.clipBounds = null
         if (idle || !ValueAnimator.areAnimatorsEnabled()) return
         cancelKey.alpha = 0f
         reveal = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 240; interpolator = DecelerateInterpolator()
             addUpdateListener {
                 val f = it.animatedValue as Float
-                revealFraction = f
-                well.invalidateOutline()
+                val w = well.width
+                if (w > 0) well.clipBounds = if (hexKeyLeft) Rect(0, 0, (w * f).roundToInt(), well.height)
+                    else Rect((w * (1 - f)).roundToInt(), 0, w, well.height)
                 cancelKey.alpha = f
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (reveal === animation) { revealFraction = 1f; well.invalidateOutline(); cancelKey.alpha = 1f; reveal = null }
+                    if (reveal === animation) { well.clipBounds = null; cancelKey.alpha = 1f; reveal = null }
                 }
             })
             start()
@@ -583,7 +570,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     override fun onDetachedFromWindow() {
         removeCallbacks(copyExpired)
         cancelGestures()
-        reveal?.cancel(); reveal = null; revealFraction = 1f; well.invalidateOutline()
+        reveal?.cancel(); reveal = null; well.clipBounds = null
         super.onDetachedFromWindow()
     }
 
