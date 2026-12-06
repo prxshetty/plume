@@ -89,6 +89,8 @@
     <string name="settings_dictation">Dictation</string>
     <string name="settings_keyboard">Keyboard</string>
     <string name="settings_appearance">Appearance</string>
+    <string name="settings_tools">Tools</string>
+    <string name="settings_emoji">Emoji</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_style">Style</string>
     <string name="style_polished">Polished</string>
