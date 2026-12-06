@@ -3,6 +3,10 @@
          (values-tr). German, Spanish, French, Italian and Norwegian have only the emoji picker's titles, so lint is
          told not to expect the rest there (MissingTranslation); every string here has a Chinese and a Turkish one. -->
     <string name="app_name" translatable="false">Hex</string>
+    <!-- Foreground service shown while a dictation is recording or transcribing, including with the keyboard hidden. -->
+    <string name="dictation_channel">Dictation</string>
+    <string name="dictation_active">Dictating</string>
+    <string name="dictation_active_detail">Hex is recording audio in the background.</string>
     <string name="full_keyboard">Full keyboard</string>
     <string name="voice_only">Voice only</string>
     <string name="back">Back</string>
