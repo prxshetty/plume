@@ -181,6 +181,9 @@ internal class MicCapture(
     private val main = Handler(Looper.getMainLooper())
     private val recorder = Executors.newSingleThreadExecutor { Thread(it, "Hex dictation") }
     private val transcriber = Executors.newSingleThreadExecutor { Thread(it, "Hex transcription") }
+    /** Whether this capture holds a foreground-service lease. A second dictation while the first transcribes must
+     * not take a second lease, and an idle capture must never release one held by another. */
+    private var foregroundHeld = false
     /** The dictation holding the microphone. */
     private var active: Ticket? = null
     /** Dictations that stopped recording, oldest first, until their text is inserted. */
@@ -198,8 +201,12 @@ internal class MicCapture(
         val ticket = Ticket(options, field)
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
-        // Keep the microphone allowed while the keyboard hides or another app comes forward.
-        DictationForegroundService.acquire(context)
+        // Keep the microphone allowed while the keyboard hides or another app comes forward. One lease covers every
+        // dictation this capture runs, including a new one started while an earlier one still transcribes.
+        if (!foregroundHeld) {
+            foregroundHeld = true
+            DictationForegroundService.acquire(context)
+        }
         publish(SpeechPhase.Opening)
         // The model loads while the person speaks, not after they let go.
         transcriber.execute {
@@ -254,6 +261,9 @@ internal class MicCapture(
     /** Whether a dictation survived a hide: on a returned keyboard, a tap during Transcribing must not start another. */
     fun returnedFromHide() = active?.background == true || queue.any { it.background }
 
+    /** The dictation whose live snapshots a UI may show, 0 when none is running. */
+    fun liveJob() = active?.job ?: queue.firstOrNull()?.job ?: 0L
+
     /** The keyboard's field went away: a recording stops as with ✓ and is still transcribed, and nothing of it is shown
      * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it.
      * A [background] recording carries on instead: it is finished by ✓, never by losing its view or field. */
@@ -284,9 +294,13 @@ internal class MicCapture(
         syncForeground()
     }
 
-    /** The foreground service is only needed while something is recording or waiting to be transcribed. */
+    /** The foreground service is only needed while something is recording or waiting to be transcribed. Only the
+     * capture that acquired a lease can release it, and only once it has no dictations left. */
     private fun syncForeground() {
-        if (active == null && queue.isEmpty()) DictationForegroundService.release(context)
+        if (foregroundHeld && active == null && queue.isEmpty()) {
+            foregroundHeld = false
+            DictationForegroundService.release(context)
+        }
     }
 
     fun close() {
@@ -482,7 +496,7 @@ internal class MicCapture(
                 if (rms > .004) voiced += n
                 edges.block(count, n, rms > .004)
                 count += n
-                if (heardFrom < count) recognizer.onPcm(pcm, heardFrom, count - heardFrom, ticket.options)
+                if (heardFrom < count) recognizer.onPcm(pcm, heardFrom, count - heardFrom, ticket.options, ticket.job)
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastUpdate >= 75) {
                     lastUpdate = now
