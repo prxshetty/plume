@@ -57,6 +57,16 @@ internal class ModelStore private constructor(private val name: String, private 
         val english = ModelStore("parakeet-tdt_ctc-110m", 135373280L, "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296",
             "https://huggingface.co/handy-computer/parakeet-tdt_ctc-110m-gguf/resolve/1c3f0d5378fdd358905cc410a93ed9e64f52d170/parakeet-tdt_ctc-110m-Q8_0.gguf",
             "gguf", wifiFirst = true)
+        /** Streaming English model: cache-aware RNN-T, with a selectable lookahead. */
+        val nemotronStream = ModelStore("nemotron-speech-streaming-en-0.6b", 729650176L,
+            "90d8c89714cd31efc88be62a40c6b2bea57e0cc2063af1ffe2c28f1a228ca110",
+            "https://huggingface.co/handy-computer/nemotron-speech-streaming-en-0.6b-gguf/resolve/7df420cc3fb915a3b334560dac712af44fc41ef5/nemotron-speech-streaming-en-0.6b-Q8_0.gguf",
+            "gguf", wifiFirst = true)
+        /** Streaming English model: buffered RNN-T, with a selectable chunk/right context. */
+        val parakeetUnified = ModelStore("parakeet-unified-en-0.6b", 731357568L,
+            "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795",
+            "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/843b1b175ace04f5a89d379c79e2518c0d065b25/parakeet-unified-en-0.6b-Q8_0.gguf",
+            "gguf", wifiFirst = true)
     }
 
     enum class Problem { Connection, Server, Space }

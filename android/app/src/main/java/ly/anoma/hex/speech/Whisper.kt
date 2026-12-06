@@ -7,7 +7,9 @@ import android.util.Log
 import ly.anoma.hex.BuildConfig
 import ly.anoma.hex.typing.TypingModel
 import java.io.File
+import java.nio.ShortBuffer
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -20,6 +22,8 @@ internal interface Recognizer {
     /** Loads the model [options] dictate with ahead of a dictation, while it records (on the transcription thread).
      * Returns whether it read a model, false when the one it needs was already loaded. */
     fun prepare(options: SpeechOptions): Boolean = false
+    /** Unmuted PCM arriving while the microphone is open; streaming recognizers feed it as it comes. */
+    fun onPcm(pcm: ShortArray, from: Int, count: Int, options: SpeechOptions) {}
     /** [job] names this decode, so [abort] can stop it. */
     fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long = 0): Heard
     /** Stops [job]'s decode, from any thread, if it is running: the person discarded it. */
@@ -32,13 +36,69 @@ internal interface Recognizer {
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
 internal class LocalSpeech(private val app: Context) : Recognizer {
-    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, options.model)
+    @Volatile private var streaming = false
+    private var streamHandle = 0L
+    private var streamJob = 0L
+    private val streamReady = CountDownLatch(1)
+    private val streamLock = Any()
+    private val chunk = ShortBuffer.allocate(3200) // 200 ms at 16 kHz
+
+    override fun prepare(options: SpeechOptions): Boolean {
+        synchronized(streamLock) { chunk.clear() }
+        val loaded = SpeechModel.prepare(app, options.model)
+        streamHandle = SpeechModel.englishHandle()
+        streamJob = System.nanoTime()
+        val kind = when (options.model.stream) {
+            StreamKind.CacheAware -> 1
+            StreamKind.Buffered -> 2
+            StreamKind.None -> 0
+        }
+        streaming = kind != 0 && streamHandle != 0L &&
+            Parakeet.streamBegin(streamHandle, kind, options.latency, options.recognitionHints.toTypedArray(), streamJob)
+        if (!streaming) LiveTranscript.text.value = ""
+        streamReady.countDown()
+        return loaded
+    }
+
+    override fun onPcm(pcm: ShortArray, from: Int, count: Int, options: SpeechOptions) {
+        if (!streaming) return
+        if (!streamReady.await(3, TimeUnit.SECONDS)) return
+        synchronized(streamLock) {
+            for (i in from until from + count) chunk.put(pcm[i])
+            if (chunk.position() >= chunk.capacity()) {
+                chunk.flip()
+                val samples = ShortArray(chunk.remaining())
+                chunk.get(samples)
+                chunk.clear()
+                try {
+                    Parakeet.streamFeed(streamHandle, samples, samples.size)?.let { bytes ->
+                        val (committed, tentative) = Parakeet.split(bytes)
+                        LiveTranscript.text.value = committed + tentative
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+    }
+
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
+        if (streaming) {
+            val bytes = try { Parakeet.streamFinalize(streamHandle) } catch (_: Throwable) { null }
+            streaming = false
+            LiveTranscript.text.value = ""
+            return Heard(bytes?.let { Parakeet.split(it).first }?.trim())
+        }
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
             decoded.choice?.takeIf { it.probabilities != null }?.language)
     }
-    override fun abort(job: Long) = SpeechModel.abort(job)
+    override fun abort(job: Long) {
+        if (streaming) {
+            try { Parakeet.streamAbort(streamHandle, streamJob) } catch (_: Throwable) {}
+            streaming = false
+            LiveTranscript.text.value = ""
+        }
+        SpeechModel.abort(job)
+    }
     override fun spent(job: Long) = SpeechModel.spent(job)
 
     private fun lowMemoryNoteDue(): Boolean {
@@ -63,6 +123,8 @@ internal object SpeechModel {
     private var loaded: String? = null
     /** Faster English dictation's session, while it is the model loaded. */
     private var english = 0L
+    /** The file behind [english], so changing English models frees the old session. */
+    private var englishLoaded: String? = null
     /** Whether libhexenglish.so has been loaded in this process: until then nothing touches [Parakeet]. */
     @Volatile private var englishUsed = false
     /** Android's available memory below which an English dictation keeps today's model, when that is the one loaded,
@@ -109,7 +171,7 @@ internal object SpeechModel {
 
     @Synchronized fun prepare(app: Context, model: DictationModel): Boolean {
         val before = opened
-        if (model.engine == Engine.English && openEnglish(app) == null) keep()
+        if (model.engine == Engine.English && openEnglish(app, model) == null) keep()
         else { load(app, if (model.engine == Engine.English) DictationModel.WhisperSmall else model); ensurePool(); keep() }
         return opened != before
     }
@@ -138,7 +200,7 @@ internal object SpeechModel {
         decodeAt = 0L; decodeCpu = -1L; whisperRan = false
         val fallback = if (options.model.engine == Engine.English) DictationModel.WhisperSmall else options.model
         val decoded = transcribe(engineFor(options), pcm, count, { abandoned == job },
-            english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
+            english = { audio, n -> openEnglish(app, options.model) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
             standard = { audio, n -> decodeStandard(app, fallback, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
                 whisperPrompt(options.recognitionHints), job) })
         val ended = System.nanoTime()
@@ -236,8 +298,8 @@ internal object SpeechModel {
     /** Labs › Diagnostics' speed test with Faster English dictation's model, as an English dictation with that switch on
      * runs it (its own thread count, SentenceEnds included); null when that model isn't downloaded or failed. Opening it
      * frees today's model, as a dictation would; the timing starts once it is open. */
-    @Synchronized fun measureEnglish(app: Context, pcm: ShortArray, job: Long): Measured? {
-        if (ModelStore.english.installed(app) == null || openEnglish(app) != null) return null
+    @Synchronized fun measureEnglish(app: Context, model: DictationModel, pcm: ShortArray, job: Long): Measured? {
+        if (model.store?.installed(app) == null || openEnglish(app, model) != null) return null
         val cpu = android.os.Process.getElapsedCpuTime()
         val started = System.nanoTime()
         val result = decodeEnglish(app, pcm, pcm.size, emptyList(), job)
@@ -257,6 +319,9 @@ internal object SpeechModel {
     fun releaseSoon() { timer.execute(::release) }
 
     @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish() }
+
+    /** The loaded English-model session, for streaming JNI calls. */
+    @Synchronized fun englishHandle() = english
 
     /** Loads [model] and returns whether the downloaded model (not the bundled one) is the one loaded. A model whose
      * file is missing or unverified falls back to the bundled tiny model, as Hex has always done. */
@@ -288,9 +353,11 @@ internal object SpeechModel {
 
     /** Opens Faster English dictation's model, freeing today's; null when it is ready, else why it can't run. Its file is
      * hashed once per process ([ModelStore.verified]): one that is missing or fails goes unused, silently. */
-    private fun openEnglish(app: Context): EnglishResult.Unavailable? {
-        if (english != 0L) return null
-        val file = ModelStore.english.verified(app) ?: return EnglishResult.Unavailable(Unready.NoFile)
+    private fun openEnglish(app: Context, model: DictationModel): EnglishResult.Unavailable? {
+        val wanted = model.store?.fileName
+        if (english != 0L && englishLoaded == wanted) return null
+        freeEnglish()
+        val file = model.store?.verified(app) ?: return EnglishResult.Unavailable(Unready.NoFile)
         if (shortOfMemory(app)) return EnglishResult.Unavailable(Unready.LowMemory)
         unload()
         val loadedSession = try {
@@ -303,11 +370,12 @@ internal object SpeechModel {
             return EnglishResult.Unavailable(if (Parakeet.outOfMemory()) Unready.LowMemory else Unready.LoadFailed)
         }
         english = loadedSession
+        englishLoaded = wanted
         englishUsed = true
         return null
     }
 
-    private fun freeEnglish() { if (english != 0L) Parakeet.free(english); english = 0L }
+    private fun freeEnglish() { if (english != 0L) Parakeet.free(english); english = 0L; englishLoaded = null }
 
     private fun shortOfMemory(app: Context): Boolean {
         // Debug builds only: "adb shell setprop log.tag.HexLowMemory DEBUG" acts out a shortage, to see the fallback.

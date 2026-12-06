@@ -73,8 +73,10 @@ internal object Diagnostics {
             Mode(label(KEPT_ANY, dictation == 0L), threads, threads),
             Mode(label(KEPT_FAST, dictation > 0), threads, threads, SpeechModel.poolMask).takeIf { SpeechModel.poolMask != 0L },
             Mode(KEPT_SIX, 6, 6, SpeechModel.poolMask).takeIf { fastCores(capacities) >= 6 },
-            // Labs › Faster English dictation's model, once it is downloaded, whether or not its switch is on.
-            Mode(FASTER_MODE, threads, 0, english = true).takeIf { ModelStore.english.installed(c) != null })
+            // The selected English model, once it is downloaded.
+            Mode(FASTER_MODE, threads, 0, english = true).takeIf {
+                SpeechPreferences(c).model.let { it.engine == ly.anoma.hex.speech.Engine.English && it.installed(c) }
+            })
     }
 
     sealed interface Speed {
@@ -181,7 +183,7 @@ internal object Diagnostics {
             // Negative jobs: no dictation's ✕ (MicCapture counts up from 1) can stop this decode.
             val picked = SpeechPreferences(c).model
             val standard = if (picked == DictationModel.Parakeet) DictationModel.WhisperSmall else picked
-            val measured = if (mode.english) SpeechModel.measureEnglish(c, pcm, -(++jobs))
+            val measured = if (mode.english) SpeechModel.measureEnglish(c, SpeechPreferences(c).model, pcm, -(++jobs))
                 else SpeechModel.measure(c, standard, pcm, mode.threads, mode.pool, mode.mask, -(++jobs))
             val (cores, clocks) = sampler.stop()
             if (measured == null) { into.value = Speed.Failed; return }

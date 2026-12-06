@@ -109,6 +109,8 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val vocabulary: List<String> = emptyList(),
                                    /** The model picked in Settings › Dictation › Speech model. */
                                    val model: DictationModel = DictationModel.WhisperSmall,
+                                   /** Fast / Balanced / Accurate index for a streaming model. */
+                                   val latency: Int = 1,
                                    /** Labs › Learn from my fixes' active fixes, applied to the raw transcript. */
                                    val fixes: List<DictationFix> = emptyList(),
                                    /** Whether the lab was on when the dictation started; its tracking is keyboard-only. */
@@ -222,6 +224,9 @@ internal class SpeechPreferences(private val context: Context) {
     var pendingModel: DictationModel?
         get() = prefs.getString("pendingModel", null)?.let(DictationModel::matching)
         set(value) { prefs.edit().putString("pendingModel", value?.name).apply() }
+    /** Fast / Balanced / Accurate for a streaming model, defaulting to Balanced. */
+    fun latency(model: DictationModel) = model.latencyIndex(prefs.getInt("latency_${model.name}", 1))
+    fun setLatency(model: DictationModel, index: Int) = prefs.edit().putInt("latency_${model.name}", model.latencyIndex(index)).apply()
     // Labs › Learn from my fixes: learn from dictation edits and apply what was learned, off by default.
     var learnFixes: Boolean
         get() = prefs.getBoolean("learnFixes", false)
@@ -250,7 +255,7 @@ internal class SpeechPreferences(private val context: Context) {
         // as iOS's spellings do; their other words are recognition hints alone.
         val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
         return SpeechOptions(style, spoken, clean, translated, lowercase, endWithPeriod, formatLists, spokenPunctuation,
-            vocabulary, model, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
+            vocabulary, model, latency(model), learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
             if (customVocabulary) wordReplacements else emptyList(), candidates)
     }
 }

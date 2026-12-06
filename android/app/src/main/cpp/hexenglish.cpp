@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "transcribe.h"
+#include "transcribe/parakeet.h"
 
 // Faster English dictation (Labs): NVIDIA's Parakeet TDT-CTC 110M through transcribe.cpp, on the CPU only, from the
 // file ModelStore verified. The library is loaded only while that switch is on.
@@ -139,4 +140,121 @@ Java_ly_anoma_hex_speech_Parakeet_decode(JNIEnv *env, jobject, jlong handle, jsh
     } catch (...) {
         return nullptr;
     }
+}
+
+// Streaming: the same transcribe.cpp session, fed in small PCM chunks while the microphone is open.
+// transcribe_stream_* copies the params and vocabulary before begin returns, so the extension structs
+// and term storage below are local to that call.
+static std::atomic<jlong> streamAbandoned{0};
+static std::atomic<jlong> streamJob{0};
+
+static jbyteArray streamText(JNIEnv *env, transcribe_session *session) {
+    transcribe_stream_text text;
+    transcribe_stream_text_init(&text);
+    if (transcribe_stream_get_text(session, &text) != TRANSCRIBE_OK) return nullptr;
+    std::string bytes(text.committed_text ? text.committed_text : "");
+    bytes += '\x1f';
+    if (text.tentative_text) bytes.append(text.tentative_text, text.tentative_text_bytes);
+    auto result = env->NewByteArray(static_cast<jsize>(bytes.size()));
+    if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(bytes.size()),
+                                        reinterpret_cast<const jbyte *>(bytes.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_ly_anoma_hex_speech_Parakeet_streamBegin(JNIEnv *env, jobject, jlong handle, jint kind, jint latency,
+                                              jobjectArray vocabulary, jlong job) {
+    try {
+        auto session = reinterpret_cast<transcribe_session *>(handle);
+        if (!session) return JNI_FALSE;
+        transcribe_run_params run;
+        transcribe_run_params_init(&run);
+        std::vector<std::string> terms;
+        const jsize n = vocabulary ? env->GetArrayLength(vocabulary) : 0;
+        for (jsize i = 0; i < n; ++i) {
+            auto term = static_cast<jstring>(env->GetObjectArrayElement(vocabulary, i));
+            if (!term) continue;
+            const char *chars = env->GetStringUTFChars(term, nullptr);
+            if (chars) { terms.emplace_back(chars); env->ReleaseStringUTFChars(term, chars); }
+            env->DeleteLocalRef(term);
+            if (env->ExceptionCheck()) return JNI_FALSE;
+        }
+        std::vector<const char *> words;
+        for (const auto &term : terms) words.push_back(term.c_str());
+        run.vocabulary = words.empty() ? nullptr : words.data();
+        run.n_vocabulary = static_cast<int32_t>(words.size());
+
+        transcribe_stream_params stream;
+        transcribe_stream_params_init(&stream);
+        stream.commit_policy = TRANSCRIBE_STREAM_COMMIT_STABLE_PREFIX;
+        stream.stable_prefix_agreement_n = 3;
+        transcribe_parakeet_stream_ext cache;
+        transcribe_parakeet_buffered_stream_ext buffered;
+        if (kind == 1) {
+            transcribe_parakeet_stream_ext_init(&cache);
+            static const int rights[] = {1, 6, 13};
+            cache.att_context_right = rights[std::clamp<int>(latency, 0, 2)];
+            stream.family = &cache.ext;
+        } else if (kind == 2) {
+            transcribe_parakeet_buffered_stream_ext_init(&buffered);
+            static const int chunks[] = {1, 2, 7};
+            const int c = chunks[std::clamp<int>(latency, 0, 2)];
+            buffered.left_ms = -1;
+            buffered.chunk_ms = c * 80;
+            buffered.right_ms = c * 80;
+            stream.family = &buffered.ext;
+        }
+        streamJob = job;
+        streamAbandoned.store(0);
+        transcribe_set_abort_callback(session, [](void *) {
+            return streamAbandoned.load() == streamJob;
+        }, nullptr);
+        const auto status = transcribe_stream_begin(session, &run, &stream);
+        return status == TRANSCRIBE_OK ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_ly_anoma_hex_speech_Parakeet_streamFeed(JNIEnv *env, jobject, jlong handle, jshortArray samples, jint count) {
+    try {
+        auto session = reinterpret_cast<transcribe_session *>(handle);
+        if (!session || !samples || count < 1 || count > env->GetArrayLength(samples)) return nullptr;
+        std::vector<float> pcm(count);
+        jshort page[2048];
+        for (int i = 0; i < count; i += 2048) {
+            const int n = std::min(2048, count - i);
+            env->GetShortArrayRegion(samples, i, n, page);
+            if (env->ExceptionCheck()) return nullptr;
+            for (int j = 0; j < n; ++j) pcm[i + j] = page[j] / 32768.0f;
+        }
+        if (transcribe_stream_feed(session, pcm.data(), count, nullptr) != TRANSCRIBE_OK) return nullptr;
+        return streamText(env, session);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_ly_anoma_hex_speech_Parakeet_streamFinalize(JNIEnv *env, jobject, jlong handle) {
+    try {
+        auto session = reinterpret_cast<transcribe_session *>(handle);
+        if (!session) return nullptr;
+        if (transcribe_stream_finalize(session, nullptr) != TRANSCRIBE_OK) return nullptr;
+        auto bytes = streamText(env, session);
+        transcribe_set_abort_callback(session, nullptr, nullptr);
+        return bytes;
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_ly_anoma_hex_speech_Parakeet_streamAbort(JNIEnv *, jobject, jlong handle, jlong job) {
+    streamAbandoned.store(job);
+    auto session = reinterpret_cast<transcribe_session *>(handle);
+    if (!session) return;
+    transcribe_set_abort_callback(session, nullptr, nullptr);
+    transcribe_stream_reset(session);
 }
