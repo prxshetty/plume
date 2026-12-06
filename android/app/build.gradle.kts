@@ -141,7 +141,8 @@ android {
             buildConfigField("boolean", "DIAGNOSTICS", "true")
         }
         release {
-            applicationIdSuffix = ".mine"
+            // Throwaway test build: a separate app ID so it installs beside the normal Hex Mine.
+            applicationIdSuffix = ".mine.test"
             isDebuggable = false
             isJniDebuggable = false
             isMinifyEnabled = true
