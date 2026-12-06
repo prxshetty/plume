@@ -130,6 +130,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             else -> Page.Home
         })
     }
+    var soundParent by rememberSaveable { mutableStateOf(Page.Dictation) }
     var licence by rememberSaveable { mutableStateOf("") }
     var practice by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -282,8 +283,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val holdDelay = remember(revision) { typing.holdDelay }
     val testOnHome = remember(revision) { typing.testKeyboardOnHome }
     // A hidden field or leaving Labs shows the saved line again, never an unsaved draft.
-    LaunchedEffect(page, signature) { if (page != Page.Labs || !signature) signatureDraft = speech.signatureText }
-    LaunchedEffect(page, learnFixes) { if (page != Page.Labs || !learnFixes) forgetting = false }
+    LaunchedEffect(page, signature) { if (page != Page.Dictation || !signature) signatureDraft = speech.signatureText }
+    LaunchedEffect(page, learnFixes) { if (page != Page.Dictation || !learnFixes) forgetting = false }
     LaunchedEffect(page) { if (page != Page.Labs) resettingTouch = false }
     val autoCapitalize = remember(revision) { typing.autoCapitalize }
     val autocorrect = remember(revision) { typing.autocorrect }
@@ -301,7 +302,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
         if (page == Page.Feedback && next != Page.Feedback) { if (Feedback.sending) return; Feedback.close() }
         if (phase != SpeechPhase.Idle) cancel(); page = next
     }
-    BackHandler(page != Page.Home) { open(page.parent) }
+    BackHandler(page != Page.Home) { open(if (page == Page.Sounds) soundParent else page.parent) }
     // Home's dictation result, painted over in the form's picture of Hex: a transcript never leaves the phone.
     var transcriptCard by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var transcriptCut by remember { mutableStateOf(false) }
@@ -472,9 +473,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
                         }
                         Card {
-                            DictationSoundRows(dictationSounds, soundSet, { speech.dictationSounds = it }) { open(Page.Sounds) }
+                            DictationSoundRows(dictationSounds, soundSet, { speech.dictationSounds = it }) {
+                                soundParent = Page.Dictation; open(Page.Sounds)
+                            }
                         }
                         Card {
+                            Label(stringResource(R.string.settings_advanced), muted = true, size = 14,
+                                mod = Modifier.padding(start = 16.dp, top = 10.dp))
+                            Rule()
                             Toggle(stringResource(R.string.signature), stringResource(R.string.signature_detail),
                                 signature) { speech.signature = it }
                             if (signature) {
@@ -497,10 +503,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     }), size = 13, muted = true)
                                 }
                             }
-                        }
-                        Card {
-                            Label(stringResource(R.string.settings_advanced), muted = true, size = 14,
-                                mod = Modifier.padding(start = 16.dp, top = 10.dp))
                             Rule()
                             Toggle(stringResource(R.string.listen_for_language), stringResource(R.string.listen_for_language_detail),
                                 listenForLanguage, noteLines = Int.MAX_VALUE) { speech.listenForLanguage = it }
@@ -567,6 +569,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.Appearance -> {
                         Card {
+                            Toggle(stringResource(R.string.key_colors), null, keyColors) { typing.keyColors = it }
+                            if (keyColors) {
+                                Rule(); Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
+                                    action = { open(Page.KeyColors) })
+                            }
+                            Rule()
                             Entry(stringResource(R.string.settings_keyboard_height),
                                 stringResource(R.string.settings_keyboard_height_detail), stringResource(height.label),
                                 action = { open(Page.Height) })
@@ -586,11 +594,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 hexKeyLeft) { typing.hexKeyLeft = it }
                             Rule(); KeyClickRows(typing, revision)
                             Rule(); KeyVibrationRows(typing, revision)
-                            Rule(); Toggle(stringResource(R.string.key_colors), null, keyColors) { typing.keyColors = it }
-                            if (keyColors) {
-                                Rule(); Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
-                                    action = { open(Page.KeyColors) })
-                            }
                         }
                     }
                     Page.Tools -> {
@@ -644,12 +647,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 Toggle(stringResource(R.string.slide_ticks), stringResource(R.string.slide_ticks_detail),
                                     slideTicks) { typing.slideTicks = it }
-                            }
-                            Label(stringResource(R.string.tools_sound), muted = true, size = 14,
-                                mod = Modifier.padding(start = 16.dp))
-                            Card {
-                                Entry(stringResource(R.string.dictation_sound), stringResource(R.string.dictation_sounds_detail),
-                                    value = stringResource(soundSet.label), action = { open(Page.Sounds) })
                             }
                             Label(stringResource(R.string.tools_hex_menu), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
@@ -977,19 +974,20 @@ private fun reflow(lines: List<String>) = buildString {
 @Composable internal fun Rule() {
     Spacer(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(colorResource(R.color.rule)))
 }
-@Composable private fun RowScope.RowTitle(title: String, note: String?, noteLines: Int = 2, titleLines: Int = 1) {
+@Composable private fun RowScope.RowTitle(title: String, note: String?, noteLines: Int = 2, titleLines: Int = 1,
+                                          muted: Boolean = false) {
     Column(Modifier.weight(1f)) {
-        Label(title, weight = FontWeight.Medium, lines = titleLines)
+        Label(title, weight = FontWeight.Medium, lines = titleLines, muted = muted)
         if (note != null) Label(note, size = 13, muted = true, lines = noteLines)
     }
 }
 @Composable internal fun Entry(title: String, note: String? = null, value: String = "›", action: (() -> Unit)? = null,
-                               titleLines: Int = 1, noteLines: Int = 2) {
-    val click = if (action != null) Modifier.clickable(role = Role.Button, onClick = action) else Modifier
+                               titleLines: Int = 1, noteLines: Int = 2, enabled: Boolean = true) {
+    val click = if (action != null && enabled) Modifier.clickable(role = Role.Button, onClick = action) else Modifier
     Row(Modifier.fillMaxWidth().then(click).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RowTitle(title, note, noteLines, titleLines)
-        if (action != null && value.isNotEmpty()) Label(value, muted = true, size = if (value == "›") 22 else 15)
+        RowTitle(title, note, noteLines, titleLines, muted = !enabled)
+        if (value.isNotEmpty()) Label(value, muted = !enabled, size = if (value == "›") 22 else 15)
     }
 }
 @Composable internal fun Toggle(title: String, note: String?, on: Boolean, enabled: Boolean = true, noteLines: Int = 2,
