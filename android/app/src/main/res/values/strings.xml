@@ -108,7 +108,7 @@
     <string name="language_list_separator">", "</string>
     <string name="dictation_lowercase">Lowercase</string>
     <string name="stream_keep_cursor">Keep my cursor</string>
-    <string name="stream_keep_cursor_detail">While streaming, leave the cursor where you put it instead of moving it to the end of the dictated text.</string>
+    <string name="stream_keep_cursor_detail">By default the cursor moves to the end of the dictated text. Turn this on to leave it where you put it.</string>
     <string name="dictation_lowercase_detail">Lowercases everything</string>
     <string name="dictation_format_lists">Format lists</string>
     <string name="dictation_format_lists_detail">Say “first, second” or “bullet” for a list</string>

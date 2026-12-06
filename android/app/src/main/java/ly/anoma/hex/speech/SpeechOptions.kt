@@ -129,7 +129,7 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                     * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
                                    val candidates: List<DictationLanguage> = emptyList(),
                                    /** Streaming only: keep the user's cursor, or move it to the end of the dictation. */
-                                   val streamCursor: StreamCursor = StreamCursor.Keep) {
+                                   val streamCursor: StreamCursor = StreamCursor.EndOfDictation) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -255,7 +255,7 @@ internal class SpeechPreferences(private val context: Context) {
         set(value) { prefs.edit().putString("soundSet", value.name).apply() }
     // Settings › Dictation › Speech model (streaming only): keep the cursor where the person left it.
     var streamKeepCursor: Boolean
-        get() = prefs.getBoolean("streamKeepCursor", true)
+        get() = prefs.getBoolean("streamKeepCursor", false)
         set(value) { prefs.edit().putBoolean("streamKeepCursor", value).apply() }
     fun options(nextEnglish: Boolean?): SpeechOptions {
         val translated = translation && translatable && (nextEnglish ?: true)
