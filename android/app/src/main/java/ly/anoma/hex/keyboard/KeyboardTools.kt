@@ -12,15 +12,16 @@ internal enum class StripTool { Emoji, Paste, Clipboard, Settings, Undo }
  * and the strip is free, so off, nothing but the setting is read. */
 internal object KeyboardTools {
     fun tools(enabled: Boolean, busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
-              canUndo: () -> Boolean, clipboard: () -> Boolean, history: () -> Boolean): List<StripTool> {
+              canUndo: () -> Boolean, clipboard: () -> Boolean, history: () -> Boolean,
+              wanted: (StripTool) -> Boolean = { true }): List<StripTool> {
         if (!enabled || busy || secure()) return emptyList()
         val letters = emoji()
         val clip = clipboard()
         val kept = history()
         val undo = canUndo()
         return StripTool.entries.filter {
-            (it != StripTool.Emoji || letters) && (it != StripTool.Paste || clip) && (it != StripTool.Clipboard || kept) &&
-                (it != StripTool.Undo || undo)
+            wanted(it) && (it != StripTool.Emoji || letters) && (it != StripTool.Paste || clip) &&
+                (it != StripTool.Clipboard || kept) && (it != StripTool.Undo || undo)
         }
     }
 
