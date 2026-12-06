@@ -15,6 +15,13 @@ internal object LiveText {
     /** Leaves the provisional text where it is as ordinary text, ready for the final transcript at the cursor. */
     fun remove(target: KeyboardTextTarget) = target.finishComposingText()
 
+    /** Takes the provisional text out of the field so the final transcript replaces it instead of being appended
+     * after it. An empty composition erases the span; finishing it leaves no stray composing state behind. */
+    fun clear(target: KeyboardTextTarget) {
+        target.setComposingText("")
+        target.finishComposingText()
+    }
+
     /** A rolling snapshot after a cut contains words already committed in the field: show only the new ones. */
     fun afterCut(text: String, cut: String): String =
         if (cut.isNotEmpty() && text.startsWith(cut)) text.substring(cut.length).trimStart() else text

@@ -111,4 +111,13 @@ class LiveTextTest {
         assertTrue(LiveText.remove(field))
         assertEquals("Hi hello", field.text)
     }
+
+    @Test fun clearingTheCompositionLetsTheFinalTranscriptReplaceItInsteadOfAppending() {
+        val field = LiveField("Hi ")
+        assertTrue(LiveText.replace(field, "", "hello"))
+        LiveText.clear(field)
+        assertEquals("Hi ", field.text)
+        field.insert("hello world") // what engine.insertDictation does at the cursor
+        assertEquals("Hi hello world", field.text)
+    }
 }

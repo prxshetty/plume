@@ -732,10 +732,9 @@ class HexKeyboard : InputMethodService() {
         leaveVoiceOnly()
     }
     private fun insertSpoken(text: String, heard: String, options: SpeechOptions) {
-        // Leave the provisional composition as ordinary text in place, then insert the final, formatted transcript
-        // at the cursor (only the words after a cut, if the person edited inside the composition). The learning
-        // tracker then sees only the final text.
-        if (liveSpan != null && currentInputConnection != null) LiveText.remove(liveTarget)
+        // The final transcript replaces the provisional composition in place: leaving it in place made the field
+        // show the live text followed by the formatted text. A cut leaves earlier, user-edited text untouched.
+        if (liveSpan != null && currentInputConnection != null) LiveText.clear(liveTarget)
         liveSpan = null
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
         // fields, such as Settings' practice box, never get the signature.

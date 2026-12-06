@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal enum class SpeechPhase { Idle, Opening, Listening, Transcribing }
 
 private const val LOG_TAG = "HexSpeech"
+/** ~30 fps for the waveform: a steady tick reads the latest level, so a busy UI thread cannot queue up a burst. */
+private const val LEVEL_INTERVAL_MS = 33L
 
 /** Audio Whisper hears before the first voiced 40 ms block and after the last. A word's soft edges (an
  * initial "h" or "f", a final "s" or "t", a quiet speaker's last syllable) can sit under the voiced test's
@@ -179,6 +181,16 @@ internal class MicCapture(
         var failed = false
     }
     private val main = Handler(Looper.getMainLooper())
+    /** The latest microphone level, written by the recorder thread. The waveform reads it on a steady UI tick
+     * instead of queueing a post from every read: backlogged posts are what make it stutter under inference load. */
+    @Volatile private var latestLevel = 0f
+    private val levelTick = object : Runnable {
+        override fun run() {
+            if (active == null) return
+            if (phase == SpeechPhase.Listening) meter(latestLevel)
+            main.postDelayed(this, LEVEL_INTERVAL_MS)
+        }
+    }
     private val recorder = Executors.newSingleThreadExecutor { Thread(it, "Hex dictation") }
     private val transcriber = Executors.newSingleThreadExecutor { Thread(it, "Hex transcription") }
     /** Whether this capture holds a foreground-service lease. A second dictation while the first transcribes must
@@ -201,6 +213,8 @@ internal class MicCapture(
         val ticket = Ticket(options, field)
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
+        latestLevel = 0f
+        main.post(levelTick)
         // Keep the microphone allowed while the keyboard hides or another app comes forward. One lease covers every
         // dictation this capture runs, including a new one started while an earlier one still transcribes.
         if (!foregroundHeld) {
@@ -442,7 +456,6 @@ internal class MicCapture(
         var count = 0
         var voiced = 0
         val edges = SpeechEdges(rate)
-        var lastUpdate = 0L
         var recordingStarted = 0L
         val silence = Silenced(rate)
         var silenced = false
@@ -504,11 +517,7 @@ internal class MicCapture(
                 edges.block(count, n, rms > .004)
                 count += n
                 if (heardFrom < count) recognizer.onPcm(pcm, heardFrom, count - heardFrom, ticket.options, ticket.job)
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastUpdate >= 75) {
-                    lastUpdate = now
-                    main.post { if (active === ticket && phase == SpeechPhase.Listening) meter(rms.toFloat()) }
-                }
+                latestLevel = rms.toFloat()
             }
         } finally {
             try {
