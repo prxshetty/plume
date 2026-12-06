@@ -34,9 +34,15 @@ internal object LiveText {
      * the span changes it, and inserting a full rolling snapshot there would duplicate what was already said. */
     fun matches(target: KeyboardTextTarget, published: String): Boolean {
         if (published.isEmpty()) return true
+        return contains(target, published)
+    }
+
+    /** Whether the field still holds [text] anywhere near the cursor. */
+    fun contains(target: KeyboardTextTarget, text: String): Boolean {
+        if (text.isEmpty()) return true
         val before = target.before(WINDOW) ?: return false
         val after = target.after(WINDOW) ?: ""
-        return (before + target.selected().orEmpty() + after).contains(published)
+        return (before + target.selected().orEmpty() + after).contains(text)
     }
 
     private const val WINDOW = 8192
