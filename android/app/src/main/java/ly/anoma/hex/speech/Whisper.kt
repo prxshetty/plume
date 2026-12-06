@@ -60,7 +60,7 @@ internal fun transcriptAfterPrefix(text: String, published: String): String {
     val limit = minOf(text.length, published.length)
     var same = 0
     while (same < limit && text[same] == published[same]) same++
-    return text.substring(same)
+    return text.substring(same).trimStart()
 }
 
 internal class LocalSpeech(private val app: Context, private val place: DictationPlace) : Recognizer {
