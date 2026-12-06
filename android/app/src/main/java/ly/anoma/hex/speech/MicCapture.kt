@@ -198,6 +198,8 @@ internal class MicCapture(
         val ticket = Ticket(options, field)
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
+        // Keep the microphone allowed while the keyboard hides or another app comes forward.
+        DictationForegroundService.acquire(context)
         publish(SpeechPhase.Opening)
         // The model loads while the person speaks, not after they let go.
         transcriber.execute {
@@ -235,6 +237,7 @@ internal class MicCapture(
             ticket.cancelled = true
             active = null
             publish(current())
+            syncForeground()
         } else cancel(sound = true)
     }
 
@@ -272,6 +275,12 @@ internal class MicCapture(
         queue.clear()
         decoding?.takeIf { it.cancelled }?.let { recognizer.abort(it.job) }
         publish(SpeechPhase.Idle)
+        syncForeground()
+    }
+
+    /** The foreground service is only needed while something is recording or waiting to be transcribed. */
+    private fun syncForeground() {
+        if (active == null && queue.isEmpty()) DictationForegroundService.release(context)
     }
 
     fun close() {
@@ -296,7 +305,7 @@ internal class MicCapture(
     private fun complete(ticket: Ticket, note: String? = null, text: String? = null, heard: String? = null,
                          written: SpeechOptions? = null, failed: Boolean = false) = main.post {
         if (active === ticket) active = null
-        if (ticket.cancelled) { publish(current()); return@post }
+        if (ticket.cancelled) { publish(current()); syncForeground(); return@post }
         ticket.done = true; ticket.note = note; ticket.text = text; ticket.heard = heard; ticket.written = written
         ticket.failed = failed
         if (ticket !in queue) queue.addLast(ticket)
@@ -311,6 +320,7 @@ internal class MicCapture(
             }
         }
         publish(current(), shown)
+        syncForeground()
     }
 
     /** Labs › Dictation sounds once [ticket]'s outcome is shown: the error sound for a failure, and done for text that
@@ -346,7 +356,7 @@ internal class MicCapture(
     /** Recording stopped with audio to transcribe: queue it behind earlier dictations. [note] goes with its text. */
     private fun transcribe(ticket: Ticket, pcm: ShortArray, count: Int, note: String?) = main.post {
         if (active === ticket) active = null
-        if (ticket.cancelled) { publish(current()); return@post }
+        if (ticket.cancelled) { publish(current()); syncForeground(); return@post }
         queue.addLast(ticket)
         publish(current())
         transcriber.execute {
