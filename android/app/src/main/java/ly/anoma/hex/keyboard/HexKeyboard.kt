@@ -359,7 +359,9 @@ class HexKeyboard : InputMethodService() {
         // Another field never receives an old result: its dictation is kept to offer. An in-place restart on the
         // exact same editor while dictating (Compose recomposition, window resize) preserves the active dictation.
         field.started(attribute.packageName, sameField = sameEditor)
-        if (!sameEditor) capture.leave()
+        // A different editor while a dictation runs is an app switch, not a reason to cut the recording: keep it going
+        // as with a hide, and let its text go into a field of the same app when it finishes.
+        if (!sameEditor) { capture.background(); capture.leave() }
         engine.startInput(attribute, keepState = sameEditor)
         inField = true
     }
@@ -392,7 +394,8 @@ class HexKeyboard : InputMethodService() {
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
         if (typeChanged) view?.closeMenu(configure = false)
         engine.configureTyping()
-        view?.status(capture.phase, idleHint())
+        // The keyboard came back over a dictation still recording or transcribing: show its real phase, not the idle hint.
+        showStatus(capture.phase, null)
         // Hex Preview's update line (Play builds have none); never in a password field.
         Updates.keyboardShown(this, engine.secure) { view?.notice(it) }
         if (BuildConfig.DIAGNOSTICS) Diagnostics.keyboardShown(this, info.packageName, engine.secure) { view?.notice(it) }
@@ -543,8 +546,10 @@ class HexKeyboard : InputMethodService() {
         return true
     }
     internal fun toggleSpeech() = when (capture.phase) {
-        // A dictation may start while the one before still transcribes; texts go in in order.
-        SpeechPhase.Idle, SpeechPhase.Transcribing -> { beginSpeech(); Unit }
+        // A dictation may start while the one before still transcribes; texts go in in order. On a keyboard that came
+        // back after a hide, though, a tap is only checking that dictation, not recording another one.
+        SpeechPhase.Idle -> { beginSpeech(); Unit }
+        SpeechPhase.Transcribing -> if (transcribingTapStartsDictation(capture.returnedFromHide())) beginSpeech() else Unit
         SpeechPhase.Opening, SpeechPhase.Listening -> finishSpeech()
     }
     internal fun finishSpeech() {
@@ -642,11 +647,16 @@ class HexKeyboard : InputMethodService() {
     private fun showLevel(level: Float) {
         bar?.setLevel(level); view?.setLevel(level)
     }
-    /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden, or
-     * dropped when that field is gone. */
-    private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) {
-        if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options)
-        else keep(text, heard, options, field.appOf(spokenIn))
+    /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden. A
+     * dictation that survived a hide ([background]) may go into the connected field of that same app instead when its
+     * own field is gone; another app's field is never used (its text is kept to offer there). */
+    private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int, background: Boolean) {
+        val app = field.appOf(spokenIn)
+        val ownField = field.takes(spokenIn, currentInputConnection != null, engine.secure)
+        val sameApp = app != null && app == currentInputEditorInfo?.packageName
+        if (mayPasteTranscript(ownField, background, sameApp, currentInputConnection != null, engine.secure))
+            insertSpoken(text, heard, options)
+        else keep(text, heard, options, app)
         leaveVoiceOnly()
     }
     private fun insertSpoken(text: String, heard: String, options: SpeechOptions) {
@@ -701,15 +711,17 @@ class HexKeyboard : InputMethodService() {
         val voice = bar
         if (had && voice?.collapsed == true && capture.phase == SpeechPhase.Idle) voice.status(SpeechPhase.Idle, barText(SpeechPhase.Idle))
     }
-    /** The keyboard goes away. Hidden with its field still there (an app hiding it, Back), a recording stops as with ✓
-     * and its text still goes into that field; with the field gone ([fieldGone]), it stops the same way and its text is
-     * kept to offer, never typed into another field. Either way the microphone closes now. A kept dictation the strip
+    /** The keyboard goes away: only view-side state is torn down. A dictation in flight keeps recording until ✓, so
+     * scrolling a page or switching apps doesn't cut the audio off; it is marked [MicCapture.background] and its text
+     * goes into its own field, or the current field of the same app when that field is gone. [fieldGone] still retires
+     * the field number so no text can land in another app (that one gets the Kept offer). A kept dictation the strip
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
         bar?.removeCallbacks(pendingLeave)
         viewing = false; watchClipboard()
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
-        if (fieldGone) capture.leave() else finishSpeech()
+        capture.background()
+        if (fieldGone) capture.leave()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }
     }
     // Labs › Keyboard › Emoji search: Back while it is open leaves the search and the panel for the letters, typing into

@@ -166,7 +166,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val pendingModel = remember(revision) { speech.pendingModel }
     // A live, on-screen sample of what the chosen model costs while a dictation is in progress.
     fun pssMb(): Long = (context.getSystemService(ActivityManager::class.java)
-        ?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()?.totalPss ?: 0L) / 1024L
+        ?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()?.totalPss ?: 0).toLong() / 1024L
     val cores = remember { Runtime.getRuntime().availableProcessors().coerceAtLeast(1) }
     val deviceRamGb = remember {
         val info = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
