@@ -18,7 +18,10 @@ private class LiveField(var text: String = "", var cursor: Int = 0) : KeyboardTe
     override fun deleteCodePointsBefore(count: Int) = delete(minOf(count, cursor))
     override fun beginBatch() {}
     override fun endBatch() {}
-    override fun setSelection(start: Int, end: Int) = setCursor(start)
+    override fun setSelection(start: Int, end: Int): Boolean {
+        cursor = start.coerceIn(0, text.length)
+        return true
+    }
     override fun performEditorAction(id: Int) = true
     override fun defaultEditorAction() = true
     override fun sendKey(code: Int) {}
