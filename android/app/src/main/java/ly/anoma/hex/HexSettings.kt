@@ -890,13 +890,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Rule(); row(DictationModel.ParakeetUnified, unified)
                     }
                     if (currentModel.stream != StreamKind.None) {
+                        Label(stringResource(R.string.model_latency), muted = true, size = 13,
+                            mod = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 6.dp), textAlign = TextAlign.Start)
                         Card {
-                            Label(stringResource(R.string.model_latency), muted = true, size = 14,
-                                mod = Modifier.padding(start = 16.dp, top = 12.dp))
                             val chosen = remember(revision) { speech.latency(currentModel) }
                             listOf(R.string.latency_fast, R.string.latency_balanced, R.string.latency_accurate)
                                 .forEachIndexed { i, label ->
-                                    Rule()
+                                    if (i != 0) Rule()
                                     val name = stringResource(label)
                                     val ms = currentModel.latencyMs.getOrNull(i)
                                     Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "",

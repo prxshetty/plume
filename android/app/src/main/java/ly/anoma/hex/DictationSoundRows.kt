@@ -1,8 +1,12 @@
 package ly.anoma.hex
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import ly.anoma.hex.speech.DictationSounds
 import ly.anoma.hex.speech.SoundSet
 
@@ -36,8 +40,9 @@ private val SoundSet.character get() = when (this) {
         if (!it) DictationSounds.release()
     }
     if (on) {
-        Rule()
-        Entry(stringResource(R.string.dictation_sound), value = stringResource(set.label), action = pick)
+        Label(stringResource(R.string.dictation_sound), muted = true, size = 13,
+            mod = Modifier.padding(start = 16.dp, top = 8.dp), textAlign = TextAlign.Start)
+        Entry(stringResource(set.label), action = pick)
     }
 }
 
