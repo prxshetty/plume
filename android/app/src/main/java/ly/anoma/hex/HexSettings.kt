@@ -436,7 +436,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 action = { open(Page.SpeechModel) })
                         }
                         Card {
-                            Entry(stringResource(R.string.settings_style), value = stringResource(style.label), action = { open(Page.Styles) })
+                            Entry(stringResource(R.string.settings_style), stringResource(R.string.settings_style_detail),
+                                stringResource(style.label), action = { open(Page.Styles) })
                             Rule(); Toggle(stringResource(R.string.dictation_lowercase), stringResource(R.string.dictation_lowercase_detail),
                                 lowercase) { speech.lowercase = it }
                             Rule(); Toggle(stringResource(R.string.dictation_format_lists), stringResource(R.string.dictation_format_lists_detail),
@@ -450,8 +451,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 selectedLanguage?.label ?: stringResource(R.string.settings_automatic), { open(Page.Language) })
                         }
                         Card {
-                            // Whisper translates only into English, and Hex offers it only for Spanish: say which pair, and when
-                            // the Dictation language means the switch does nothing.
                             Toggle(stringResource(R.string.settings_translate), stringResource(when {
                                 !translatable -> R.string.settings_translate_needs_spanish
                                 listening -> R.string.settings_translate_heard
@@ -463,7 +462,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (customVocabulary) {
                                 val ink = colorResource(R.color.ink)
                                 BasicTextField(value = vocabularyDraft, onValueChange = {
-                                    vocabularyDraft = it; speech.vocabularyTerms = it.split('\n'); words.edited()
+                                    vocabularyDraft = it; speech.vocabularyTerms = it.split('
+'); words.edited()
                                 }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
                                     textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
                                     cursorBrush = SolidColor(ink), decorationBox = { field ->
@@ -473,6 +473,36 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
                         }
                         Card {
+                            DictationSoundRows(dictationSounds, soundSet, { speech.dictationSounds = it }) { open(Page.Sounds) }
+                        }
+                        Card {
+                            Toggle(stringResource(R.string.signature), stringResource(R.string.signature_detail),
+                                signature) { speech.signature = it }
+                            if (signature) {
+                                Rule()
+                                val ink = colorResource(R.color.ink)
+                                val problem = Signature.textProblem(signatureDraft)
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    BasicTextField(value = signatureDraft, onValueChange = {
+                                        signatureDraft = it
+                                        if (Signature.textProblem(it) == null) speech.signatureText = it.trim()
+                                    }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                        textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
+                                        cursorBrush = SolidColor(ink), decorationBox = { field ->
+                                            Box { if (signatureDraft.isEmpty()) Label(Signature.DEFAULT_TEXT, muted = true); field() }
+                                        })
+                                    if (problem != null) Label(stringResource(when (problem) {
+                                        Signature.Problem.Line -> R.string.signature_one_line
+                                        Signature.Problem.Length -> R.string.signature_too_long
+                                    }), size = 13, muted = true)
+                                }
+                            }
+                        }
+                        Card {
+                            Label(stringResource(R.string.settings_advanced), muted = true, size = 14,
+                                mod = Modifier.padding(start = 16.dp, top = 10.dp))
+                            Rule()
                             Toggle(stringResource(R.string.listen_for_language), stringResource(R.string.listen_for_language_detail),
                                 listenForLanguage, noteLines = Int.MAX_VALUE) { speech.listenForLanguage = it }
                             Rule()
@@ -512,34 +542,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 quickDictation, noteLines = Int.MAX_VALUE) {
                                 QuickDictation.setEnabled(context, it); quickDictation = it
                             }
-                            Rule()
-                            DictationSoundRows(dictationSounds, soundSet, { speech.dictationSounds = it }) { open(Page.Sounds) }
-                            Rule()
-                            Toggle(stringResource(R.string.signature), stringResource(R.string.signature_detail),
-                                signature) { speech.signature = it }
-                            if (signature) {
-                                Rule()
-                                val ink = colorResource(R.color.ink)
-                                val problem = Signature.textProblem(signatureDraft)
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    BasicTextField(value = signatureDraft, onValueChange = {
-                                        signatureDraft = it
-                                        if (Signature.textProblem(it) == null) speech.signatureText = it.trim()
-                                    }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                                        textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
-                                        cursorBrush = SolidColor(ink), decorationBox = { field ->
-                                            Box { if (signatureDraft.isEmpty()) Label(Signature.DEFAULT_TEXT, muted = true); field() }
-                                        })
-                                    if (problem != null) Label(stringResource(when (problem) {
-                                        Signature.Problem.Line -> R.string.signature_one_line
-                                        Signature.Problem.Length -> R.string.signature_too_long
-                                    }), size = 13, muted = true)
-                                }
-                            }
                         }
                     }
-                    Page.Keyboard -> {
+                                        Page.Keyboard -> {
                         Card {
                             Entry(stringResource(R.string.settings_keyboard_layout),
                                 if (selectedLayout == null) stringResource(R.string.settings_layout_follows, automatic.label) else null,
@@ -596,29 +601,27 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Card {
                                 Toggle(stringResource(R.string.keyboard_tools), stringResource(R.string.keyboard_tools_detail),
                                     keyboardTools) { typing.keyboardTools = it }
-                                if (keyboardTools) {
-                                    Rule()
-                                    Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
-                                        toolsBetweenWords, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
-                                    Rule()
-                                    Toggle(stringResource(R.string.password_manager_suggestions),
-                                        stringResource(R.string.password_manager_suggestions_detail),
-                                        passwordManager) { typing.passwordManagerSuggestions = it }
-                                }
+                                Rule()
+                                Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
+                                    toolsBetweenWords, enabled = keyboardTools, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
+                                Rule()
+                                Toggle(stringResource(R.string.suggestion_emojis), stringResource(R.string.emoji_suggestions_detail),
+                                    emojiSuggestions) { typing.emojiSuggestions = it }
                                 Rule()
                                 Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
                                     clipboardHistory, noteLines = Int.MAX_VALUE) {
                                     typing.clipboardHistory = it
                                     if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
                                 }
-                                if (clipboardHistory) {
-                                    Rule()
-                                    if (keyboardTools) Toggle(stringResource(R.string.offer_copied),
-                                        stringResource(R.string.offer_copied_detail), offerCopied, noteLines = Int.MAX_VALUE) {
-                                        typing.offerCopied = it
-                                    } else Label(stringResource(R.string.tools_offer_copied_needs), muted = true, size = 13,
-                                        lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                                Rule()
+                                Toggle(stringResource(R.string.suggestion_clipboard), stringResource(R.string.offer_copied_detail),
+                                    offerCopied, enabled = clipboardHistory && keyboardTools, noteLines = Int.MAX_VALUE) {
+                                    typing.offerCopied = it
                                 }
+                                Rule()
+                                Toggle(stringResource(R.string.password_manager_suggestions),
+                                    stringResource(R.string.password_manager_suggestions_detail),
+                                    passwordManager, enabled = keyboardTools) { typing.passwordManagerSuggestions = it }
                                 Rule()
                                 Toggle(stringResource(R.string.smart_quotes), stringResource(R.string.smart_quotes_detail),
                                     smartQuotes) { typing.smartQuotes = it }
@@ -643,6 +646,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.slide_ticks), stringResource(R.string.slide_ticks_detail),
                                     slideTicks) { typing.slideTicks = it }
                             }
+                            Label(stringResource(R.string.tools_sound), muted = true, size = 14,
+                                mod = Modifier.padding(start = 16.dp))
+                            Card {
+                                Entry(stringResource(R.string.dictation_sound), stringResource(R.string.dictation_sounds_detail),
+                                    value = stringResource(soundSet.label), action = { open(Page.Sounds) })
+                            }
                             Label(stringResource(R.string.tools_hex_menu), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
                             Card {
@@ -655,17 +664,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                                         Page.Emoji -> Card {
-                        Toggle(stringResource(R.string.emoji_suggestions), stringResource(R.string.emoji_suggestions_detail),
-                            emojiSuggestions) { typing.emojiSuggestions = it }
-                        if (emojiSuggestions) {
-                            Rule()
-                            Toggle(stringResource(R.string.emoji_search), stringResource(R.string.emoji_search_detail),
-                                emojiSearch) { typing.emojiSearch = it }
-                        } else {
-                            Rule()
-                            Label(stringResource(R.string.emoji_suggestions_off_note), muted = true, size = 13,
-                                lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                        }
+                        Toggle(stringResource(R.string.emoji_search), stringResource(R.string.emoji_search_detail),
+                            emojiSearch, enabled = emojiSuggestions) { typing.emojiSearch = it }
                     }
                                         Page.Privacy -> {
                         // A statement, not rows that look tappable.
@@ -976,7 +976,7 @@ private fun reflow(lines: List<String>) = buildString {
     Column(mod.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.sheet)), content = content)
 }
 @Composable internal fun Rule() {
-    Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(colorResource(R.color.rule)))
+    Spacer(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(colorResource(R.color.rule)))
 }
 @Composable private fun RowScope.RowTitle(title: String, note: String?, noteLines: Int = 2, titleLines: Int = 1) {
     Column(Modifier.weight(1f)) {
