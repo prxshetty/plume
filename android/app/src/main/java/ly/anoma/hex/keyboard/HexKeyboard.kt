@@ -57,6 +57,7 @@ import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.MicCapture
 import ly.anoma.hex.speech.mayPasteTranscript
 import ly.anoma.hex.speech.transcribingTapStartsDictation
+import ly.anoma.hex.speech.transcriptAfterPrefix
 import ly.anoma.hex.speech.Signature
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechOptions
@@ -125,10 +126,10 @@ class HexKeyboard : InputMethodService() {
     /** The composing region holding the live streaming transcript. [cut] is the committed prefix at a point where the
      * composition was finished (Enter, or an edit inside it): later snapshots show only the words after it. */
     private class LiveSpan(val job: Long, val app: String?, var text: String, val published: String = "")
-    /** The composing text taken out of the field when the keyboard hid, to be pasted on return. [published] is the
-     * raw transcript already in the field before it; [text] is only the part we removed. */
-    private class StreamCache(val text: String, val published: String, val app: String?, val job: Long)
-    private var streamCache: StreamCache? = null
+    /** While the keyboard is hidden, the rolling snapshot is buffered here rather than typed into whatever app
+     * happens to be in front. Only the dictation's own app gets it on return. */
+    private var hidden = false
+    private var hiddenSnapshot = ""
     private var liveSpan: LiveSpan? = null
     private val liveTarget by lazy { InputConnectionTarget(this) }
     /** The IME is not a LifecycleOwner: its own scope collects live snapshots while the service is alive. */
@@ -425,7 +426,7 @@ class HexKeyboard : InputMethodService() {
         // The keyboard came back over a dictation still recording or transcribing: show its real phase, not the idle hint.
         showStatus(capture.phase, null)
         Log.d("HexSpeech", "onStartInputView phase=${capture.phase} liveJob=${capture.liveJob()} snapshotJob=${LiveTranscript.job.value} chars=${LiveTranscript.text.value.length}")
-        offerStreamCache()
+        resumeFromHidden()
         // A dictation kept recording while the keyboard was hidden: the buffered snapshot goes into this field now,
         // and later snapshots replace it. Never append it to the transcript that follows.
         showLive(LiveTranscript.text.value, LiveTranscript.job.value)
@@ -680,31 +681,31 @@ class HexKeyboard : InputMethodService() {
     private fun showLevel(level: Float) {
         bar?.setLevel(level); view?.setLevel(level)
     }
-    /** The keyboard hid: finish the composing region in place so the words stay visible, and remember them only
-     * in case the app clears the field. Nothing is removed or pasted automatically. */
+    /** The keyboard hid: finish the composing region in place, and buffer further snapshots for the dictation's own
+     * app instead of typing them into whichever app comes to the front. */
     private fun cacheLiveOnHide() {
         val span = liveSpan ?: return
-        if (currentInputConnection == null || streamCache != null) return
-        LiveText.remove(liveTarget)
-        streamCache = StreamCache(span.text, span.published, currentInputEditorInfo?.packageName, span.job)
-        capture.cut(span.published + span.text)
-        liveSpan = null
-        Log.d("HexSpeech", "live left in field: ${span.text.length} chars")
+        if (currentInputConnection != null) LiveText.remove(liveTarget)
+        hidden = true
+        hiddenSnapshot = ""
+        Log.d("HexSpeech", "hidden with live span: ${span.text.length} chars in field")
     }
 
-    /** Back in the same app: offer the remembered text only if the field no longer holds it. If the text is still
-     * there, streaming just continues — no automatic paste, no duplicate. */
-    private fun offerStreamCache() {
-        val cache = streamCache ?: return
-        if (cache.job != capture.liveJob() || engine.secure || currentInputConnection == null) return
-        if (cache.app != currentInputEditorInfo?.packageName) { streamCache = null; return }
-        if (LiveText.matches(liveTarget, cache.published + cache.text)) return
-        val strip = view ?: return
-        val waiting = cache
-        streamCache = null
-        strip.notice(StripNotice(getString(R.string.keyboard_kept), getString(R.string.keyboard_kept_discard),
-            tap = { insertSpoken(waiting.text, waiting.text, preferences.options(null)) }, dismiss = {}))
-        Log.d("HexSpeech", "offered cached span: ${waiting.text.length} chars")
+    /** Back in the dictation's own app: paste only what was said while away (the rolling snapshot's suffix after
+     * what was already in the field), then keep composing live. Other apps get nothing. */
+    private fun resumeFromHidden() {
+        if (!hidden) return
+        val span = liveSpan ?: return
+        if (currentInputConnection == null || engine.secure) return
+        if (currentInputEditorInfo?.packageName != span.app) return
+        hidden = false
+        if (hiddenSnapshot.isEmpty()) return
+        val suffix = transcriptAfterPrefix(hiddenSnapshot, span.published)
+        if (suffix.isNotEmpty()) formatIntoField(suffix, suffix, preferences.options(null))
+        capture.cut(hiddenSnapshot)
+        liveSpan = LiveSpan(span.job, span.app, "", hiddenSnapshot)
+        Log.d("HexSpeech", "hidden speech pasted: ${suffix.length} chars")
+        hiddenSnapshot = ""
     }
 
     /** Finishes the live composition as ordinary text and remembers the cut, so later snapshots only show the words
@@ -743,18 +744,17 @@ class HexKeyboard : InputMethodService() {
         }
         val voice = bar
         if (voice != null) { voice.live(text); return }
-        if (engine.secure || currentInputConnection == null) {
-            Log.d("HexSpeech", "keyboard live ignored: secure=${engine.secure} connected=${currentInputConnection != null}")
+        val existing = liveSpan
+        if (existing == null || existing.job != job) return
+        val app = currentInputEditorInfo?.packageName
+        if (hidden || !isInputViewShown || engine.secure || currentInputConnection == null || existing.app != app) {
+            // The keyboard is hidden, or another app is in front: buffer for our own field instead of typing into
+            // a field that does not belong to this dictation.
+            hidden = true
+            hiddenSnapshot = text
             return
         }
-        val app = currentInputEditorInfo?.packageName
-        val existing = liveSpan
-        if (existing != null && (existing.job != job || existing.app != app)) {
-            // A new dictation or another field: Android finishes the old composition in its own field; start fresh.
-            LiveText.remove(liveTarget)
-            liveSpan = null
-        }
-        val span = liveSpan
+        val span = existing
         val display = LiveText.afterCut(text, span?.published.orEmpty())
         if (display.isEmpty() || display == span?.text) return
         if (!LiveText.replace(liveTarget, span?.text.orEmpty(), display)) {
