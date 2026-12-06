@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A field the test edits as a person would, with the cursor anywhere in it. */
-private class LiveField(var text: String = "", var cursor: Int = 0) : KeyboardTextTarget {
+private class LiveField(var text: String = "", var cursor: Int = text.length) : KeyboardTextTarget {
     override val connected = true
     override fun before(length: Int) = text.substring(maxOf(0, cursor - length), cursor)
     override fun after(length: Int) = text.substring(cursor, minOf(text.length, cursor + length))
@@ -44,7 +44,7 @@ private class LiveField(var text: String = "", var cursor: Int = 0) : KeyboardTe
 class LiveTextTest {
     @Test fun theFirstSnapshotIsInsertedWhereTheCursorIs() {
         val field = LiveField("Hi ")
-        assertEquals(3, LiveText.replace(field, "", 0, "hello"))
+        assertEquals("hello".length, LiveText.replace(field, "", 0, "hello"))
         assertEquals("Hi hello", field.text)
     }
 
@@ -66,9 +66,8 @@ class LiveTextTest {
 
     @Test fun aCursorMovedIntoTheSpanFreezesLiveUpdates() {
         val field = LiveField("Hi ")
-        field.cursor = 2
         val first = LiveText.replace(field, "", 0, "hello")!!
-        field.cursor = 3
+        field.cursor = 4 // inside the provisional "hello"
         assertNull(LiveText.replace(field, "hello", first, "hello there"))
         assertEquals("Hi hello", field.text)
     }
