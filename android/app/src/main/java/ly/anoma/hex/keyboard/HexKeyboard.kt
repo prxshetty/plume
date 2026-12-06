@@ -718,8 +718,19 @@ class HexKeyboard : InputMethodService() {
         Log.d("HexSpeech", "live cut: published=${published.length} chars")
     }
 
-    /** Enter's commitText replaces the composing text with "\n": commit ours first, then start a new composition. */
-    internal fun beforeEditorCommit() = cutLive(liveSpan)
+    /** Enter starts a new line. Finish the segment before it now, with Hex's normal post-processing, so it becomes
+     * ordinary text; the words said afterwards become the segment ✓ will post-process. */
+    internal fun beforeEditorCommit() {
+        val span = liveSpan ?: return
+        if (span.text.isNotEmpty() && currentInputConnection != null) {
+            LiveText.clear(liveTarget)
+            formatIntoField(span.text, span.text, preferences.options(null))
+        }
+        val published = LiveTranscript.text.value.ifEmpty { span.published + span.text }
+        capture.cut(published)
+        liveSpan = LiveSpan(span.job, span.app, "", published)
+        Log.d("HexSpeech", "enter: finished ${span.text.length} chars, new segment starts")
+    }
 
     /** Shows the latest streaming snapshot. The flow is process-wide: only this dictation's tagged snapshots count,
      * and empty ones (cleared at ✓ or after a failed feed) must never replace the text in the field. */
@@ -768,16 +779,33 @@ class HexKeyboard : InputMethodService() {
         leaveVoiceOnly()
     }
     private fun insertSpoken(text: String, heard: String, options: SpeechOptions) {
-        // The final transcript replaces the provisional composition in place: leaving it in place made the field
-        // show the live text followed by the formatted text. A cut leaves earlier, user-edited text untouched.
-        if (liveSpan != null && currentInputConnection != null) LiveText.clear(liveTarget)
+        val span = liveSpan
+        if (span != null && currentInputConnection != null) {
+            // Verify at ✓, not at Enter: apps often clear or send asynchronously after the editor action.
+            // If our last segment is still in the field, replace just it; otherwise the final words go at the
+            // current cursor (a cleared field after Enter is the new document).
+            if (LiveText.matches(liveTarget, span.text)) LiveText.clear(liveTarget)
+            else LiveText.remove(liveTarget)
+        }
         liveSpan = null
+        formatIntoField(text, heard, options)
+    }
+
+    /** Puts post-processed dictation text into the field and leaves the cursor after it. Used for the final segment
+     * at ✓ and for a segment finished at Enter; non-streaming dictations have no live span and use it as before. */
+    private fun formatIntoField(text: String, heard: String, options: SpeechOptions) {
+        if (currentInputConnection == null) return
+        val before = liveTarget.before(CURSOR_WINDOW)?.length ?: 0
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
         val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature)
         engine.insertDictation(signed ?: text, if (options.translate) "en" else options.spoken.code, signed != null,
             heard, options.learnFixes && preferences.learnFixes && !options.translate)
+        val after = liveTarget.before(CURSOR_WINDOW)?.length ?: before
+        val cursor = before + (after - before)
+        liveTarget.setSelection(cursor, cursor)
+        engine.updateSelection(cursor, cursor, cursor, cursor)
     }
 
     /** A dictation whose field went away, held in memory only for [KEPT_MS], never written to disk, the clipboard or a
@@ -888,6 +916,8 @@ class HexKeyboard : InputMethodService() {
     }
 
     private companion object {
+        /** How much text before the cursor is read when placing/verifying a post-processed dictation segment. */
+        const val CURSOR_WINDOW = 100_000
         /** A failed voice-only dictation's note stays this long before the keyboard comes back. */
         const val VOICE_NOTE_MS = 1_200L
         /** How long a dictation whose field went away waits, in memory only, to be offered. */

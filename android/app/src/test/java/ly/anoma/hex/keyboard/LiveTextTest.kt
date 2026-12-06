@@ -120,4 +120,15 @@ class LiveTextTest {
         field.insert("hello world") // what engine.insertDictation does at the cursor
         assertEquals("Hi hello world", field.text)
     }
+
+    @Test fun aFieldClearedAfterEnterGetsTheNewSegmentNotTheOldOne() {
+        val field = LiveField("Hi ")
+        assertTrue(LiveText.replace(field, "", "hello"))
+        LiveText.clear(field) // the segment before Enter was formatted, then the app sent and cleared
+        field.text = ""
+        field.setSelection(0, 0)
+        assertFalse(LiveText.matches(field, "hello")) // final insert must not try to replace a vanished span
+        field.insert("world") // words said after the send
+        assertEquals("world", field.text)
+    }
 }
