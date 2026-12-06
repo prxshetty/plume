@@ -744,17 +744,19 @@ class HexKeyboard : InputMethodService() {
         }
         val voice = bar
         if (voice != null) { voice.live(text); return }
-        val existing = liveSpan
-        if (existing == null || existing.job != job) return
         val app = currentInputEditorInfo?.packageName
-        if (hidden || !isInputViewShown || engine.secure || currentInputConnection == null || existing.app != app) {
+        val existing = liveSpan
+        if (existing != null && existing.job != job) return
+        if (hidden || !isInputViewShown || engine.secure || currentInputConnection == null ||
+            (existing != null && existing.app != app)) {
             // The keyboard is hidden, or another app is in front: buffer for our own field instead of typing into
             // a field that does not belong to this dictation.
             hidden = true
             hiddenSnapshot = text
             return
         }
-        val span = existing
+        // First snapshot of a dictation: create the span in this field.
+        val span = existing ?: LiveSpan(job, app, "", "").also { liveSpan = it }
         val display = LiveText.afterCut(text, span?.published.orEmpty())
         if (display.isEmpty() || display == span?.text) return
         if (!LiveText.replace(liveTarget, span?.text.orEmpty(), display)) {
