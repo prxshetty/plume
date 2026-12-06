@@ -577,10 +577,19 @@ class HexKeyboard : InputMethodService() {
             return false
         }
         engine.clearForDictation()
+        resetLiveState()
         capture.start(preferences.options(nextEnglish), field.current)
         nextEnglish = null
         return true
     }
+    /** A new dictation starts with no span and no buffered hide state; a stale "hidden" flag would silently drop
+     * every snapshot of the new dictation. */
+    private fun resetLiveState() {
+        liveSpan = null
+        hidden = false
+        hiddenSnapshot = ""
+    }
+
     internal fun toggleSpeech() = when (capture.phase) {
         // A dictation may start while the one before still transcribes; texts go in in order. On a keyboard that came
         // back after a hide, though, a tap is only checking that dictation, not recording another one.
@@ -609,6 +618,7 @@ class HexKeyboard : InputMethodService() {
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
+        resetLiveState()
         capture.start(preferences.options(nextEnglish), field.current)
         nextEnglish = null
     }
