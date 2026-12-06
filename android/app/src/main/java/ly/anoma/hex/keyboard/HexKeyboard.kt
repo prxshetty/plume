@@ -768,17 +768,30 @@ class HexKeyboard : InputMethodService() {
             return
         }
         // First snapshot of a dictation: create the span in this field.
-        val span = existing ?: LiveSpan(job, app, "", "").also { liveSpan = it }
-        val display = LiveText.afterCut(text, span?.published.orEmpty())
-        if (display.isEmpty() || display == span?.text) return
-        if (!LiveText.replace(liveTarget, span?.text.orEmpty(), display)) {
+        var span = existing ?: LiveSpan(job, app, "", "").also { liveSpan = it }
+        if (span.text.isNotEmpty()) {
+            val beforeText = liveTarget.before(span.text.length + 128)
+            if (beforeText == null || !beforeText.endsWith(span.text)) {
+                // The cursor left the composing region: Android's setComposingText would still replace the old
+                // region at the end. Finish it here and start a fresh span at the cursor the person chose.
+                LiveText.remove(liveTarget)
+                val published = span.published + span.text
+                capture.cut(published)
+                span = LiveSpan(job, app, "", published)
+                liveSpan = span
+                Log.d("HexSpeech", "cursor left live span: continuing at cursor")
+            }
+        }
+        val display = LiveText.afterCut(text, span.published)
+        if (display.isEmpty() || display == span.text) return
+        if (!LiveText.replace(liveTarget, span.text, display)) {
             // An edit inside the composition: leave the person's text alone and show only words said after it.
-            Log.d("HexSpeech", "keyboard live detached: published=${span?.text?.length ?: 0} chars=${display.length}")
+            Log.d("HexSpeech", "keyboard live detached: published=${span.text.length} chars=${display.length}")
             cutLive(span)
             return
         }
         Log.d("HexSpeech", "keyboard live composed: chars=${display.length}")
-        liveSpan = LiveSpan(job, app, display, span?.published.orEmpty())
+        liveSpan = LiveSpan(job, app, display, span.published)
     }
 
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden. A
