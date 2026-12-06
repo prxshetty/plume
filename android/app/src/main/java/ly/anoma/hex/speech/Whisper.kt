@@ -63,7 +63,7 @@ internal fun transcriptAfterCut(text: String, cut: String): String {
 internal class LocalSpeech(private val app: Context, private val place: DictationPlace) : Recognizer {
     @Volatile private var streaming = false
     private var streamHandle = 0L
-    private var streamJob = 0L
+    private var nativeSession = 0L
     /** Set as soon as prepare opened the stream. The microphone thread must never block waiting for a model load. */
     @Volatile private var streamReadyFlag = false
     private val streamLock = Any()
@@ -81,7 +81,8 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
 
     override fun prepare(options: SpeechOptions): Boolean {
         val wasStreaming = streaming
-        val oldJob = streamJob
+        // LiveTranscript is tagged with MicCapture's ticket job, not the native session's nanoTime value.
+        val oldJob = LiveTranscript.job.value
         synchronized(streamLock) { chunk.clear() }
         streamReadyFlag = false
         feedFailures = 0
@@ -90,13 +91,13 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
         cutCommitted = ""
         val loaded = SpeechModel.prepare(app, options.model)
         streamHandle = SpeechModel.englishHandle()
-        streamJob = System.nanoTime()
+        nativeSession = System.nanoTime()
         val kind = when (options.model.stream) {
             StreamKind.CacheAware -> 1
             StreamKind.None -> 0
         }
         streaming = kind != 0 && streamHandle != 0L && synchronized(streamLock) {
-            Parakeet.streamBegin(streamHandle, kind, options.latency, options.recognitionHints.toTypedArray(), streamJob)
+            Parakeet.streamBegin(streamHandle, kind, options.latency, options.recognitionHints.toTypedArray(), nativeSession)
         }
         streamReadyFlag = streaming
         if (!streaming) {
@@ -109,7 +110,9 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
     }
 
     override fun onPcm(pcm: ShortArray, from: Int, count: Int, options: SpeechOptions, job: Long) {
-        if (!streaming || !streamReadyFlag || job != streamJob) return
+        // [job] is MicCapture's ticket number; [nativeSession] is the JNI handle's job. They are different spaces.
+        if (!streaming || !streamReadyFlag) return
+        val session = nativeSession
         val samples = synchronized(streamLock) {
             for (i in from until from + count) chunk.put(pcm[i])
             if (chunk.position() < chunk.capacity()) null else {
@@ -124,12 +127,14 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
             stopStreaming("feed backlog ${feeder.queue.size}")
             return
         }
-        feeder.execute { feed(job, samples) }
+        feeder.execute { feed(job, session, samples) }
     }
 
-    /** One native feed, on the feed thread. Keeps the recorder loop free to post the waveform every 75 ms. */
-    private fun feed(job: Long, samples: ShortArray) {
-        if (job != streamJob || !streaming) return
+    /** One native feed, on the feed thread. Keeps the recorder loop free to post the waveform every 75 ms.
+     * [session] identifies the native stream this chunk belongs to; a queued feed from a previous dictation is
+     * skipped rather than fed into the next one's model. */
+    private fun feed(job: Long, session: Long, samples: ShortArray) {
+        if (session != nativeSession || !streaming) return
         val bytes = try {
             synchronized(streamLock) { Parakeet.streamFeed(streamHandle, samples, samples.size) }
         } catch (e: Throwable) {
@@ -158,10 +163,10 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
         streaming = false
         streamReadyFlag = false
         feeder.execute {
-            try { synchronized(streamLock) { Parakeet.streamAbort(streamHandle, streamJob) } }
+            try { synchronized(streamLock) { Parakeet.streamAbort(streamHandle, nativeSession) } }
             catch (_: Throwable) {}
         }
-        LiveTranscript.clear(streamJob)
+        LiveTranscript.clear(LiveTranscript.job.value)
     }
 
     override fun cut() { cutCommitted = LiveTranscript.committed.value }
@@ -201,10 +206,10 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
             streaming = false
             streamReadyFlag = false
             feeder.execute {
-                try { synchronized(streamLock) { Parakeet.streamAbort(streamHandle, streamJob) } }
+                try { synchronized(streamLock) { Parakeet.streamAbort(streamHandle, nativeSession) } }
                 catch (_: Throwable) {}
             }
-            LiveTranscript.clear(streamJob)
+            LiveTranscript.clear(job)
         }
         SpeechModel.abort(job)
     }
