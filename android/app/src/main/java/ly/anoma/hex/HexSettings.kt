@@ -861,6 +861,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                             R.string.model_use_mobile_data else R.string.model_download),
                                         modifier = Modifier.size(22.dp).clickable(role = Role.Button, onClick = activate),
                                         tint = colorResource(R.color.ink))
+                                    if ((loading != null || state == ModelStore.State.WaitingForWifi) && item.store != null) Icon(
+                                        painterResource(R.drawable.ic_cancel),
+                                        contentDescription = stringResource(R.string.model_cancel),
+                                        modifier = Modifier.size(22.dp).clickable(role = Role.Button) {
+                                            item.store.cancel(context)
+                                            if (pendingModel == item) speech.pendingModel = null
+                                        },
+                                        tint = colorResource(R.color.ink))
                                     if (state == ModelStore.State.Ready && item.store != null) Icon(
                                         painterResource(R.drawable.ic_delete),
                                         contentDescription = stringResource(R.string.model_delete),
