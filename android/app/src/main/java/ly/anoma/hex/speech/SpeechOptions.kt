@@ -101,6 +101,11 @@ internal fun swipeUnreadableIn(pinned: Spoken?, spoken: DictationLanguage): Stri
     }
 }
 
+/** Where the cursor goes after a streaming dictation's text is post-processed. Read once when the dictation starts. */
+internal enum class StreamCursor { Keep, EndOfDictation }
+/** Cursor position after a streaming segment is post-processed: where it was, or after the inserted text. */
+internal fun cursorAfter(mode: StreamCursor, before: Int, after: Int) = if (mode == StreamCursor.Keep) before else after
+
 internal data class SpeechOptions(val style: Style, val spoken: DictationLanguage, val clean: Boolean, val translate: Boolean,
                                    val lowercase: Boolean = false, val endWithPeriod: Boolean = true,
                                    val formatLists: Boolean = false, val spokenPunctuation: Boolean = false,
@@ -122,7 +127,9 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val replacements: List<WordReplacement> = emptyList(),
                                    /** Labs › Automatic listens for the language's candidates, [spoken] first: empty unless
                                     * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
-                                   val candidates: List<DictationLanguage> = emptyList()) {
+                                   val candidates: List<DictationLanguage> = emptyList(),
+                                   /** Streaming only: keep the user's cursor, or move it to the end of the dictation. */
+                                   val streamCursor: StreamCursor = StreamCursor.Keep) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -246,6 +253,10 @@ internal class SpeechPreferences(private val context: Context) {
     var soundSet: SoundSet
         get() = SoundSet.matching(prefs.getString("soundSet", null))
         set(value) { prefs.edit().putString("soundSet", value.name).apply() }
+    // Settings › Dictation › Speech model (streaming only): keep the cursor where the person left it.
+    var streamKeepCursor: Boolean
+        get() = prefs.getBoolean("streamKeepCursor", true)
+        set(value) { prefs.edit().putBoolean("streamKeepCursor", value).apply() }
     fun options(nextEnglish: Boolean?): SpeechOptions {
         val translated = translation && translatable && (nextEnglish ?: true)
         // A translated dictation is English the model wrote: nothing learned applies to it, and it hints nothing.
@@ -256,6 +267,7 @@ internal class SpeechPreferences(private val context: Context) {
         val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
         return SpeechOptions(style, spoken, clean, translated, lowercase, endWithPeriod, formatLists, spokenPunctuation,
             vocabulary, model, latency(model), learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
-            if (customVocabulary) wordReplacements else emptyList(), candidates)
+            if (customVocabulary) wordReplacements else emptyList(), candidates,
+            if (streamKeepCursor) StreamCursor.Keep else StreamCursor.EndOfDictation)
     }
 }

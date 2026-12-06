@@ -166,6 +166,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var vocabularyDraft by remember(imports) { mutableStateOf(speech.vocabularyTerms.joinToString("\n")) }
     val signature = remember(revision) { speech.signature }
     val currentModel = remember(revision) { speech.model }
+    val streamKeepCursor = remember(revision) { speech.streamKeepCursor }
     val pendingModel = remember(revision) { speech.pendingModel }
     // CPU and RAM during a dictation, plus one summary line after its transcript.
     fun pssMb(): Long = (context.getSystemService(ActivityManager::class.java)
@@ -878,6 +879,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "",
                                         action = { speech.setLatency(currentModel, i) })
                                 }
+                            Rule()
+                            Toggle(stringResource(R.string.stream_keep_cursor), stringResource(R.string.stream_keep_cursor_detail),
+                                streamKeepCursor) { speech.streamKeepCursor = it }
                         }
                     }
                     }

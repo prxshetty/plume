@@ -61,6 +61,8 @@ import ly.anoma.hex.speech.transcriptAfterPrefix
 import ly.anoma.hex.speech.Signature
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechOptions
+import ly.anoma.hex.speech.StreamCursor
+import ly.anoma.hex.speech.cursorAfter
 import ly.anoma.hex.speech.SpeechModel
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.Spoken
@@ -806,7 +808,7 @@ class HexKeyboard : InputMethodService() {
         engine.insertDictation(signed ?: text, if (options.translate) "en" else options.spoken.code, signed != null,
             heard, options.learnFixes && preferences.learnFixes && !options.translate)
         val after = liveTarget.before(CURSOR_WINDOW)?.length ?: before
-        val cursor = before + (after - before)
+        val cursor = cursorAfter(options.streamCursor, before, after)
         liveTarget.setSelection(cursor, cursor)
         engine.updateSelection(cursor, cursor, cursor, cursor)
     }
