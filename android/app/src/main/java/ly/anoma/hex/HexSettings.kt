@@ -789,7 +789,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(it.label), value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
                         }
                     }
-                    Page.SpeechModel -> Card {
+                    Page.SpeechModel -> {
+                        Card {
                         @Composable fun row(item: DictationModel, state: ModelStore.State?) {
                             val loading = state as? ModelStore.State.Loading
                             val selected = item == currentModel && (item.store == null || state == ModelStore.State.Ready)
@@ -859,6 +860,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         action = { speech.setLatency(currentModel, i) })
                                 }
                         }
+                    }
                     }
                     Page.Language, Page.Layout -> Card {
                         val layout = page == Page.Layout
