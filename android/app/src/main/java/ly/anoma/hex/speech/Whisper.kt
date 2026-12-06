@@ -39,7 +39,7 @@ internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
  * stable-prefix commit can leave the rest of what was said in the tentative half: keep the whole thing. */
 internal fun streamingFinalText(bytes: ByteArray?): String {
     if (bytes == null) return ""
-    val (committed, tentative) = Parakeet.split(bytes)
+    val (committed, tentative) = splitStreamText(bytes)
     return (committed + tentative).trim()
 }
 
@@ -88,7 +88,7 @@ internal class LocalSpeech(private val app: Context) : Recognizer {
                 chunk.clear()
                 try {
                     Parakeet.streamFeed(streamHandle, samples, samples.size)?.let { bytes ->
-                        val (committed, tentative) = Parakeet.split(bytes)
+                        val (committed, tentative) = splitStreamText(bytes)
                         LiveTranscript.text.value = committed + tentative
                     }
                 } catch (_: Throwable) {}

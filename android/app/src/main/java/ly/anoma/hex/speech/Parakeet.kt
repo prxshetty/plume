@@ -19,11 +19,12 @@ internal object Parakeet {
     external fun streamFeed(handle: Long, pcm: ShortArray, count: Int): ByteArray?
     external fun streamFinalize(handle: Long): ByteArray?
     external fun streamAbort(handle: Long, job: Long)
+}
 
-    /** Splits a streaming snapshot into its stable prefix and volatile suffix. */
-    fun split(bytes: ByteArray): Pair<String, String> {
-        val text = bytes.decodeToString()
-        val seam = text.indexOf('\u001f')
-        return if (seam < 0) text to "" else text.substring(0, seam) to text.substring(seam + 1)
-    }
+/** Splits a streaming snapshot into its stable prefix and volatile suffix. Top level so it can be tested without
+ * loading libhexenglish.so (the object's initializer does that on first use). */
+internal fun splitStreamText(bytes: ByteArray): Pair<String, String> {
+    val text = bytes.decodeToString()
+    val seam = text.indexOf('\u001f')
+    return if (seam < 0) text to "" else text.substring(0, seam) to text.substring(seam + 1)
 }
