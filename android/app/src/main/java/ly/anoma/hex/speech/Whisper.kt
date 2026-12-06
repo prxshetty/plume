@@ -100,6 +100,7 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
             Parakeet.streamBegin(streamHandle, kind, options.latency, options.recognitionHints.toTypedArray(), nativeSession)
         }
         streamReadyFlag = streaming
+        Log.d("HexSpeech", "prepare ($place): model=${options.model} kind=$kind handle=$streamHandle streaming=$streaming latency=${options.latency}")
         if (!streaming) {
             // Don't clear live text another recognizer published: the model session is shared with the keyboard.
             if (wasStreaming) LiveTranscript.clear(oldJob)

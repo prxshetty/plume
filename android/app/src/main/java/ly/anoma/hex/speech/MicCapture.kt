@@ -213,6 +213,7 @@ internal class MicCapture(
         val ticket = Ticket(options, field)
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
+        Log.d(LOG_TAG, "start ($place, job=${ticket.job}, model=${options.model}, stream=${options.model.stream})")
         latestLevel = 0f
         main.post(levelTick)
         // Keep the microphone allowed while the keyboard hides or another app comes forward. One lease covers every
@@ -270,6 +271,7 @@ internal class MicCapture(
     /** The keyboard hid, or the editor/app changed under a dictation: it keeps recording until ✓, and its text may go
      * into a field of the same app ([background]) instead of being dropped when the original field is gone. */
     fun background() {
+        Log.d(LOG_TAG, "background ($place) activeJob=${active?.job} queued=${queue.size}")
         active?.background = true
         queue.forEach { it.background = true }
     }

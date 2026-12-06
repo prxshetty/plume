@@ -382,6 +382,7 @@ class HexKeyboard : InputMethodService() {
         // A different editor while a dictation runs is an app switch, not a reason to cut the recording: keep it going
         // as with a hide, and let its text go into a field of the same app when it finishes.
         if (!sameEditor) { capture.background(); capture.leave() }
+        Log.d("HexSpeech", "onStartInput app=${attribute.packageName} same=$sameEditor phase=${capture.phase} liveJob=${capture.liveJob()}")
         engine.startInput(attribute, keepState = sameEditor)
         inField = true
     }
@@ -418,6 +419,7 @@ class HexKeyboard : InputMethodService() {
         engine.configureTyping()
         // The keyboard came back over a dictation still recording or transcribing: show its real phase, not the idle hint.
         showStatus(capture.phase, null)
+        Log.d("HexSpeech", "onStartInputView phase=${capture.phase} liveJob=${capture.liveJob()} snapshotJob=${LiveTranscript.job.value} chars=${LiveTranscript.text.value.length}")
         // A dictation kept recording while the keyboard was hidden: the buffered snapshot goes into this field now,
         // and later snapshots replace it. Never append it to the transcript that follows.
         showLive(LiveTranscript.text.value, LiveTranscript.job.value)
@@ -793,6 +795,7 @@ class HexKeyboard : InputMethodService() {
      * the field number so no text can land in another app (that one gets the Kept offer). A kept dictation the strip
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
+        Log.d("HexSpeech", "leaveEditor gone=$fieldGone phase=${capture.phase} liveJob=${capture.liveJob()} snapshotChars=${LiveTranscript.text.value.length}")
         bar?.removeCallbacks(pendingLeave)
         viewing = false; watchClipboard()
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
