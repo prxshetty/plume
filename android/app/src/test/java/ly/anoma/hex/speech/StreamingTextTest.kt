@@ -20,4 +20,12 @@ class StreamingTextTest {
     @Test fun theTextIsTrimmed() {
         assertEquals("hello world", streamingFinalText("  hello\u001f world  ".toByteArray()))
     }
+
+    @Test fun aCutKeepsOnlyTheWordsSaidAfterIt() {
+        assertEquals("and more", transcriptAfterCut("hello world and more", "hello world"))
+    }
+
+    @Test fun noCutKeepsTheWholeTranscript() {
+        assertEquals("hello world", transcriptAfterCut("hello world", ""))
+    }
 }

@@ -2,18 +2,35 @@ package ly.anoma.hex.keyboard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A field the test edits as a person would, with the cursor anywhere in it. */
+/** A field that tracks Android's composing region as the real InputConnection does. */
 private class LiveField(var text: String = "", var cursor: Int = text.length) : KeyboardTextTarget {
+    private var composing: IntRange? = null
+
     override val connected = true
     override fun before(length: Int) = text.substring(maxOf(0, cursor - length), cursor)
     override fun after(length: Int) = text.substring(cursor, minOf(text.length, cursor + length))
     override fun selected() = ""
     override fun capsMode(mask: Int) = 0
-    override fun commit(text: String) = insert(text)
+    override fun commit(value: String): Boolean {
+        composing?.let {
+            text = text.substring(0, it.first) + value + text.substring(it.last + 1)
+            cursor = it.first + value.length
+        } ?: insert(value)
+        composing = null
+        return true
+    }
+    override fun setComposingText(value: String): Boolean {
+        val start = composing?.first ?: cursor
+        val end = composing?.last?.plus(1) ?: cursor
+        text = text.substring(0, start) + value + text.substring(end)
+        cursor = start + value.length
+        composing = start until cursor
+        return true
+    }
+    override fun finishComposingText(): Boolean { composing = null; return true }
     override fun deleteBefore(length: Int) = delete(minOf(length, cursor))
     override fun deleteCodePointsBefore(count: Int) = delete(minOf(count, cursor))
     override fun beginBatch() {}
@@ -40,50 +57,50 @@ private class LiveField(var text: String = "", var cursor: Int = text.length) : 
     }
 }
 
-/** One provisional span for streaming text: replace it on each snapshot, never append to it. */
+/** A rolling snapshot is one composition: replaced in place, never appended, detached when edited. */
 class LiveTextTest {
-    @Test fun theFirstSnapshotIsInsertedWhereTheCursorIs() {
+    @Test fun theFirstSnapshotIsComposedAtTheCursor() {
         val field = LiveField("Hi ")
-        assertEquals("hello".length, LiveText.replace(field, "", 0, "hello"))
+        assertTrue(LiveText.replace(field, "", "hello"))
         assertEquals("Hi hello", field.text)
     }
 
-    @Test fun aNewSnapshotReplacesTheOldOneRatherThanAppending() {
+    @Test fun aNewSnapshotReplacesTheOldCompositionRatherThanAppending() {
         val field = LiveField("Hi ")
-        val first = LiveText.replace(field, "", 0, "hel")!!
-        val second = LiveText.replace(field, "hel", first, "hello world")!!
+        assertTrue(LiveText.replace(field, "", "hel"))
+        assertTrue(LiveText.replace(field, "hel", "hello world"))
         assertEquals("Hi hello world", field.text)
-        assertEquals("hello world".length, second)
     }
 
-    @Test fun aUserTypingInTheSpanFreezesLiveUpdates() {
+    @Test fun enterCommitsTheOldSnapshotAndTheNextOneIsComposedAtTheNewCursor() {
         val field = LiveField("Hi ")
-        val first = LiveText.replace(field, "", 0, "hello")!!
-        field.insert("!")
-        assertNull(LiveText.replace(field, "hello", first, "hello there"))
-        assertEquals("Hi hello!", field.text)
+        assertTrue(LiveText.replace(field, "", "hello"))
+        field.commit("\n")
+        assertTrue(LiveText.matches(field, "hello"))
+        assertTrue(LiveText.replace(field, "hello", "hello world"))
+        assertEquals("Hi hello\nhello world", field.text)
     }
 
-    @Test fun aCursorMovedIntoTheSpanFreezesLiveUpdates() {
+    @Test fun aCursorMovedAwayKeepsTheOldSnapshotIntact() {
         val field = LiveField("Hi ")
-        val first = LiveText.replace(field, "", 0, "hello")!!
-        field.cursor = 4 // inside the provisional "hello"
-        assertNull(LiveText.replace(field, "hello", first, "hello there"))
+        assertTrue(LiveText.replace(field, "", "hello"))
+        field.setSelection(0, 0)
+        assertTrue(LiveText.matches(field, "hello"))
+    }
+
+    @Test fun anEditInsideTheSnapshotDetachesInsteadOfDuplicating() {
+        val field = LiveField("Hi ")
+        assertTrue(LiveText.replace(field, "", "hello"))
+        field.text = "Hi heXllo " // the person edited inside the composition
+        assertFalse(LiveText.matches(field, "hello"))
+        assertFalse(LiveText.replace(field, "hello", "hello there"))
+        assertEquals("Hi heXllo ", field.text)
+    }
+
+    @Test fun finishingTheCompositionLeavesTheTextForTheFinalTranscript() {
+        val field = LiveField("Hi ")
+        assertTrue(LiveText.replace(field, "", "hello"))
+        assertTrue(LiveText.remove(field))
         assertEquals("Hi hello", field.text)
-    }
-
-    @Test fun theFinalTranscriptTakesTheProvisionalSpanOut() {
-        val field = LiveField("Hi ")
-        val length = LiveText.replace(field, "", 0, "hello")!!
-        assertTrue(LiveText.remove(field, "hello", length))
-        assertEquals("Hi ", field.text)
-    }
-
-    @Test fun aSpanThePersonEditedIsNotRemovedBeforeTheFinalTranscript() {
-        val field = LiveField("Hi ")
-        val length = LiveText.replace(field, "", 0, "hello")!!
-        field.delete(2)
-        assertFalse(LiveText.remove(field, "hello", length))
-        assertEquals("Hi hel", field.text)
     }
 }
