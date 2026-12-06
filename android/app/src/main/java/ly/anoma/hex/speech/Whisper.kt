@@ -35,16 +35,27 @@ internal interface Recognizer {
 /** Shown when a shortage of memory sent an English dictation to today's model; at most once a day. */
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
+/** The final text of a streaming dictation. Finalize normally puts everything in the committed half, but an early
+ * stable-prefix commit can leave the rest of what was said in the tentative half: keep the whole thing. */
+internal fun streamingFinalText(bytes: ByteArray?): String {
+    if (bytes == null) return ""
+    val (committed, tentative) = Parakeet.split(bytes)
+    return (committed + tentative).trim()
+}
+
 internal class LocalSpeech(private val app: Context) : Recognizer {
     @Volatile private var streaming = false
     private var streamHandle = 0L
     private var streamJob = 0L
-    private val streamReady = CountDownLatch(1)
+    @Volatile private var streamReady = CountDownLatch(1)
     private val streamLock = Any()
     private val chunk = ShortBuffer.allocate(3200) // 200 ms at 16 kHz
 
     override fun prepare(options: SpeechOptions): Boolean {
+        val wasStreaming = streaming
         synchronized(streamLock) { chunk.clear() }
+        // Each dictation waits for its own prepare: a new session must not feed the previous one's audio.
+        streamReady = CountDownLatch(1)
         val loaded = SpeechModel.prepare(app, options.model)
         streamHandle = SpeechModel.englishHandle()
         streamJob = System.nanoTime()
@@ -55,7 +66,12 @@ internal class LocalSpeech(private val app: Context) : Recognizer {
         }
         streaming = kind != 0 && streamHandle != 0L &&
             Parakeet.streamBegin(streamHandle, kind, options.latency, options.recognitionHints.toTypedArray(), streamJob)
-        if (!streaming) LiveTranscript.text.value = ""
+        if (!streaming) {
+            // Don't clear live text another recognizer published: the model session is shared with the keyboard.
+            if (wasStreaming) LiveTranscript.text.value = ""
+            // A failed begin is otherwise indistinguishable from "this model doesn't stream" in the UI.
+            if (kind != 0) Log.w("HexSpeech", "streamBegin failed: kind=$kind handle=$streamHandle model=${options.model}")
+        }
         streamReady.countDown()
         return loaded
     }
@@ -85,7 +101,7 @@ internal class LocalSpeech(private val app: Context) : Recognizer {
             val bytes = try { Parakeet.streamFinalize(streamHandle) } catch (_: Throwable) { null }
             streaming = false
             LiveTranscript.text.value = ""
-            return Heard(bytes?.let { Parakeet.split(it).first }?.trim())
+            return Heard(streamingFinalText(bytes))
         }
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,

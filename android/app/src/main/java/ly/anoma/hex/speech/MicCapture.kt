@@ -236,6 +236,9 @@ internal class MicCapture(
             if (ticket.sounds && ticket.startSounded) DictationSounds.play(SoundCue.Cancel)
             ticket.cancelled = true
             active = null
+            // A streaming recognizer holds a native session open from prepare() until ✓ or abort. Without this,
+            // cancelling leaves that session ACTIVE and the next dictation silently falls back to non-streaming.
+            recognizer.abort(ticket.job)
             publish(current())
             syncForeground()
         } else cancel(sound = true)
@@ -269,6 +272,9 @@ internal class MicCapture(
         // A recording counts once its start sound played, like the stop sound; a transcribing one already sounded both.
         val discarded = active?.takeIf { it.startSounded } ?: queue.firstOrNull()
         if (sound && discarded?.sounds == true) DictationSounds.play(SoundCue.Cancel)
+        // Abort a recording still holding the microphone as well as a decode in progress: a cancelled streaming
+        // dictation must reset its native session, or every later dictation has no live transcript.
+        active?.let { recognizer.abort(it.job) }
         active?.cancelled = true
         active = null
         queue.forEach { it.cancelled = true }
