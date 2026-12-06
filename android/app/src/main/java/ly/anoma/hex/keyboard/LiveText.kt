@@ -1,39 +1,28 @@
 package ly.anoma.hex.keyboard
 
-/** A streaming transcript shown in the editor as one provisional span: every new snapshot replaces the previous one
- * instead of appending to it (the snapshot is rolling, so appending would duplicate words).
+/** The live transcript is Android's composing text: a new composition replaces the old one wherever the cursor is,
+ * so Enter, cursor moves and the engine's own commits need no offsets of ours to go stale.
  *
- * The text before the cursor is checked before touching it. If it no longer ends with [old], the person typed,
- * deleted or moved the cursor into the span: the caller freezes live updates rather than destroying their edit. */
+ * A rolling snapshot must never be inserted twice. [matches] checks that the last snapshot is still present in the
+ * text around the cursor: if the person edited inside it, the helper detaches instead of overwriting their edit. */
 internal object LiveText {
-    /** Replaces [old] (of [oldLength] UTF-16 chars, 0 for none) with [text]. Returns the new length, or null when
-     * the span was no longer where it was put, or the editor refused the edit. */
-    fun replace(target: KeyboardTextTarget, old: String, oldLength: Int, text: String): Int? {
-        if (!matches(target, old, oldLength)) return null
-        target.beginBatch()
-        try {
-            if (oldLength > 0 && !target.deleteBefore(oldLength)) return null
-            if (!target.commit(text)) return null
-        } finally {
-            target.endBatch()
-        }
-        return text.length
+    /** Replaces the provisional text, returning false when it was edited and must be detached. */
+    fun replace(target: KeyboardTextTarget, published: String, text: String): Boolean {
+        if (!matches(target, published)) return false
+        return target.setComposingText(text)
     }
 
-    /** Takes a provisional span out of the editor before the final, formatted transcript goes in. */
-    fun remove(target: KeyboardTextTarget, old: String, oldLength: Int): Boolean {
-        if (!matches(target, old, oldLength)) return false
-        target.beginBatch()
-        try {
-            return if (oldLength > 0) target.deleteBefore(oldLength) else true
-        } finally {
-            target.endBatch()
-        }
+    /** Leaves the provisional text where it is as ordinary text, ready for the final transcript at the cursor. */
+    fun remove(target: KeyboardTextTarget) = target.finishComposingText()
+
+    /** Whether [published] is still intact near the cursor. Edits outside the span leave it intact; an edit inside
+     * the span changes it, and inserting a full rolling snapshot there would duplicate what was already said. */
+    fun matches(target: KeyboardTextTarget, published: String): Boolean {
+        if (published.isEmpty()) return true
+        val before = target.before(WINDOW) ?: return false
+        val after = target.after(WINDOW) ?: ""
+        return (before + target.selected().orEmpty() + after).contains(published)
     }
 
-    private fun matches(target: KeyboardTextTarget, old: String, oldLength: Int): Boolean {
-        if (oldLength == 0) return true
-        val before = target.before(oldLength + 128) ?: return false
-        return before.endsWith(old)
-    }
+    private const val WINDOW = 8192
 }

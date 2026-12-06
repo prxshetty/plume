@@ -264,6 +264,9 @@ internal class MicCapture(
     /** The dictation whose live snapshots a UI may show, 0 when none is running. */
     fun liveJob() = active?.job ?: queue.firstOrNull()?.job ?: 0L
 
+    /** The keyboard detached from a provisional span the person edited: only words said after this point go in at ✓. */
+    fun cut() = recognizer.cut()
+
     /** The keyboard's field went away: a recording stops as with ✓ and is still transcribed, and nothing of it is shown
      * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it.
      * A [background] recording carries on instead: it is finished by ✓, never by losing its view or field. */
@@ -307,6 +310,7 @@ internal class MicCapture(
         cancel()
         // A posted transcribe/complete must not publish a phase onto a view rebuilt after the service goes away.
         main.removeCallbacksAndMessages(null)
+        recognizer.close()
         recorder.shutdownNow(); transcriber.shutdownNow()
     }
 

@@ -121,10 +121,9 @@ class HexKeyboard : InputMethodService() {
     private lateinit var capture: MicCapture
     /** The field dictations are spoken in, so a text only ever goes back into its own. */
     private val field = DictationField()
-    /** One provisional span in the editor for the live streaming transcript. The snapshot is rolling, so each update
-     * replaces this span; the final, formatted transcript replaces it through [insertSpoken]. */
-    private class LiveSpan(val job: Long, val field: Int, val app: String?, var text: String, var length: Int,
-                           var frozen: Boolean = false)
+    /** The composing region holding the live streaming transcript. [detached] means the person edited inside it:
+     * Android's composition was finished, and only words said after that point go in at ✓. */
+    private class LiveSpan(val job: Long, val app: String?, var text: String, var detached: Boolean = false)
     private var liveSpan: LiveSpan? = null
     private val liveTarget by lazy { InputConnectionTarget(this) }
     /** The IME is not a LifecycleOwner: its own scope collects live snapshots while the service is alive. */
@@ -680,21 +679,22 @@ class HexKeyboard : InputMethodService() {
         if (voice != null) { voice.live(text); return }
         if (engine.secure || currentInputConnection == null) return
         val app = currentInputEditorInfo?.packageName
-        val here = field.current
         val existing = liveSpan
-        if (existing != null && (existing.job != job || existing.field != here || existing.app != app)) {
-            // A new dictation or another field: the old provisional text stays as ordinary text in its own field.
+        if (existing != null && (existing.job != job || existing.app != app)) {
+            // A new dictation or another field: Android finishes the old composition in its own field; start fresh.
+            LiveText.remove(liveTarget)
             liveSpan = null
         }
         val span = liveSpan
-        if (span?.frozen == true || span?.text == text) return
-        val length = LiveText.replace(liveTarget, span?.text.orEmpty(), span?.length ?: 0, text)
-        if (length == null) {
-            // The person typed, deleted or moved the cursor into the span: keep their edit and stop updating it.
-            if (span != null) span.frozen = true
+        if (span?.detached == true || span?.text == text) return
+        if (!LiveText.replace(liveTarget, span?.text.orEmpty(), text)) {
+            // An edit inside the composition: leave the person's text alone, and insert only words said after it at ✓.
+            LiveText.remove(liveTarget)
+            capture.cut()
+            span?.detached = true
             return
         }
-        liveSpan = LiveSpan(job, here, app, text, length)
+        liveSpan = LiveSpan(job, app, text, span?.detached ?: false)
     }
 
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden. A
@@ -710,11 +710,10 @@ class HexKeyboard : InputMethodService() {
         leaveVoiceOnly()
     }
     private fun insertSpoken(text: String, heard: String, options: SpeechOptions) {
-        // A live provisional span is replaced by the final, formatted transcript; the learning tracker then sees
-        // only the final text. A span the person edited stays where they put it (live updates were frozen).
-        val span = liveSpan
-        if (span != null && !span.frozen && currentInputConnection != null)
-            LiveText.remove(liveTarget, span.text, span.length)
+        // Leave the provisional composition as ordinary text in place, then insert the final, formatted transcript
+        // at the cursor (only the words after a cut, if the person edited inside the composition). The learning
+        // tracker then sees only the final text.
+        if (liveSpan != null && currentInputConnection != null) LiveText.remove(liveTarget)
         liveSpan = null
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
         // fields, such as Settings' practice box, never get the signature.
