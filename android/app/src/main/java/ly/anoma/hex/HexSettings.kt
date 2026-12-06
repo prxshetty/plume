@@ -13,7 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -165,20 +165,20 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val signature = remember(revision) { speech.signature }
     val currentModel = remember(revision) { speech.model }
     val pendingModel = remember(revision) { speech.pendingModel }
-    // What a dictation cost, sampled silently and shown once under its final transcript.
+    // CPU and RAM during a dictation, plus one summary line after its transcript.
     fun pssMb(): Long = (context.getSystemService(ActivityManager::class.java)
         ?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()?.totalPss ?: 0).toLong() / 1024L
     val cores = remember { Runtime.getRuntime().availableProcessors().coerceAtLeast(1) }
-    val memory = remember {
+    val totalRamMb = remember {
         val info = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
-        Pair(String.format(Locale.ROOT, "%.1f GB", info.totalMem / 1e9), (info.totalMem / 1_048_576L).coerceAtLeast(1L))
+        (info.totalMem / 1_048_576L).coerceAtLeast(1L)
     }
-    val deviceRamGb = memory.first
-    val totalRamMb = memory.second
+    var liveStats by remember { mutableStateOf("") }
     val livePartial by LiveTranscript.text.collectAsState()
     val finalSummary by LiveTranscript.summary.collectAsState()
     LaunchedEffect(phase, currentModel) {
         if (phase == SpeechPhase.Idle) {
+            liveStats = ""
             val peak = LiveTranscript.peakCores.value
             if (peak > 0) {
                 val cpuPercent = (peak * 100 / cores).coerceAtMost(100.0)
@@ -199,8 +199,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             val cpu = Process.getElapsedCpuTime()
             val wallMs = (wall - lastWall) / 1_000_000.0
             val busyCores = if (wallMs > 0) (cpu - lastCpu) / wallMs else 0.0
+            val ram = pssMb()
             LiveTranscript.peakCores.value = maxOf(LiveTranscript.peakCores.value, busyCores)
-            LiveTranscript.peakRamMb.value = maxOf(LiveTranscript.peakRamMb.value, pssMb())
+            LiveTranscript.peakRamMb.value = maxOf(LiveTranscript.peakRamMb.value, ram)
+            liveStats = String.format(Locale.ROOT, "CPU %.2f%% · RAM %.2f%%",
+                (busyCores * 100 / cores).coerceAtMost(100.0), (ram * 100.0 / totalRamMb).coerceAtMost(100.0))
             lastCpu = cpu
             lastWall = wall
         }
@@ -363,8 +366,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                 }
                 when (page) {
                     Page.Home -> {
-                        Label("$deviceRamGb RAM · $cores cores", muted = true, size = 13)
-                        Spacer(Modifier.height(6.dp))
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.ink))
                             .height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f).fillMaxHeight().clickable(phase != SpeechPhase.Transcribing, role = Role.Button) { dictate() },
@@ -375,6 +376,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     else -> R.string.home_finish
                                 }), inverted = true, weight = FontWeight.SemiBold)
                             }
+                            if (liveStats.isNotEmpty()) Box(Modifier.widthIn(max = 150.dp).fillMaxHeight().padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center) { Label(liveStats, inverted = true, size = 11, lines = 2) }
                             if (phase != SpeechPhase.Idle) Box(Modifier.fillMaxHeight().width(68.dp).clickable(role = Role.Button) { cancel() },
                                 contentAlignment = Alignment.Center) { Label(stringResource(R.string.home_cancel), inverted = true, size = 14) }
                         }
@@ -848,12 +851,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         painterResource(R.drawable.ic_download),
                                         contentDescription = stringResource(if (state == ModelStore.State.WaitingForWifi)
                                             R.string.model_use_mobile_data else R.string.model_download),
-                                        modifier = Modifier.size(22.dp).clickable(role = Role.Button, onClick = activate),
+                                        modifier = Modifier.size(15.dp).clickable(role = Role.Button, onClick = activate),
                                         tint = colorResource(R.color.ink))
                                     if ((loading != null || state == ModelStore.State.WaitingForWifi) && item.store != null) Icon(
                                         painterResource(R.drawable.ic_cancel),
                                         contentDescription = stringResource(R.string.model_cancel),
-                                        modifier = Modifier.size(22.dp).clickable(role = Role.Button) {
+                                        modifier = Modifier.size(15.dp).clickable(role = Role.Button) {
                                             item.store.cancel(context)
                                             if (pendingModel == item) speech.pendingModel = null
                                         },
@@ -861,16 +864,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     if (state == ModelStore.State.Ready && item.store != null) Icon(
                                         painterResource(R.drawable.ic_delete),
                                         contentDescription = stringResource(R.string.model_delete),
-                                        modifier = Modifier.size(22.dp).clickable(role = Role.Button) {
+                                        modifier = Modifier.size(15.dp).clickable(role = Role.Button) {
                                             item.store.delete(context)
                                             if (currentModel == item) { speech.model = DictationModel.WhisperTiny; speech.pendingModel = null }
                                             SpeechModel.releaseSoon()
                                         },
                                         tint = colorResource(R.color.ink))
                                 }
-                                if (loading != null) LinearProgressIndicator(progress = { loading.percent / 100f },
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                                    color = colorResource(R.color.ink), trackColor = colorResource(R.color.rule))
+                                if (loading != null) Box(Modifier.padding(start = 16.dp, bottom = 8.dp)) {
+                                    CircularProgressIndicator(progress = { loading.percent / 100f },
+                                        modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
+                                        color = colorResource(R.color.ink), trackColor = colorResource(R.color.rule))
+                                }
                             }
                         }
                         row(DictationModel.WhisperTiny, null)
