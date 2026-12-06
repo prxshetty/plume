@@ -91,6 +91,7 @@
     <string name="settings_appearance">Appearance</string>
     <string name="settings_tools">Tools</string>
     <string name="settings_emoji">Emoji</string>
+    <string name="key_color_detail">The colour of the keys and their pop-ups.</string>
     <string name="settings_keyboard_height_detail">How tall the keys and rows look.</string>
     <string name="tools_suggestion_strip">Suggestion strip</string>
     <string name="tools_hex_menu">Hex menu</string>
