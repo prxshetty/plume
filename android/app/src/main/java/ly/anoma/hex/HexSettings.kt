@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -174,11 +175,26 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     }
     var liveStats by remember { mutableStateOf("") }
     val livePartial by LiveTranscript.text.collectAsState()
+    val finalSummary by LiveTranscript.summary.collectAsState()
     LaunchedEffect(phase, currentModel) {
-        if (phase == SpeechPhase.Idle) { liveStats = ""; return@LaunchedEffect }
+        if (phase == SpeechPhase.Idle) {
+            liveStats = ""
+            val peak = LiveTranscript.peakCores.value
+            if (peak > 0) {
+                LiveTranscript.summary.value = String.format(Locale.ROOT,
+                    "After dictation: %.1f cores peak · %d MB peak RAM · %.1f s",
+                    peak, LiveTranscript.peakRamMb.value, LiveTranscript.elapsedMs.value / 1000.0)
+            }
+            return@LaunchedEffect
+        }
+        val started = System.nanoTime()
         LiveTranscript.ramBaselineMb.value = pssMb()
+        LiveTranscript.peakCores.value = 0.0
+        LiveTranscript.peakRamMb.value = LiveTranscript.ramBaselineMb.value
+        LiveTranscript.elapsedMs.value = 0L
+        LiveTranscript.summary.value = ""
         var lastCpu = Process.getElapsedCpuTime()
-        var lastWall = System.nanoTime()
+        var lastWall = started
         while (true) {
             delay(500)
             val wall = System.nanoTime()
@@ -188,8 +204,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             val devicePercent = (busyCores * 100 / cores).toInt().coerceIn(0, 100)
             val ram = pssMb()
             val delta = ram - LiveTranscript.ramBaselineMb.value
-            liveStats = "CPU ${busyCores.toInt()}% · $devicePercent% of $cores cores · " +
-                "RAM $ram MB (${if (delta >= 0) "+" else ""}$delta MB)"
+            LiveTranscript.peakCores.value = maxOf(LiveTranscript.peakCores.value, busyCores)
+            LiveTranscript.peakRamMb.value = maxOf(LiveTranscript.peakRamMb.value, ram)
+            LiveTranscript.elapsedMs.value = (wall - started) / 1_000_000L
+            liveStats = String.format(Locale.ROOT,
+                "CPU %.1f cores · %d%% device · RAM %d MB (%+d MB)",
+                busyCores, devicePercent, ram, delta)
             lastCpu = cpu
             lastWall = wall
         }
@@ -380,6 +400,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             transcriptCut = transcriptCard!!.height < it.size.height - 1 || transcriptCard!!.width < it.size.width - 1
                         }) {
                             SelectionContainer { Label(transcript, mod = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), lines = Int.MAX_VALUE) }
+                            if (finalSummary.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.End) {
+                                Label(finalSummary, muted = true, size = 12, lines = 2)
+                            }
                             // iPhone Hex's Copy and Clear. Android 13 and later show their own copied preview.
                             Row(Modifier.padding(horizontal = 4.dp)) {
                                 Action(stringResource(if (copied) R.string.home_copied else R.string.home_copy)) {
@@ -790,49 +814,62 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                     Page.SpeechModel -> {
+                        Label(stringResource(R.string.model_accuracy_note), muted = true, size = 13,
+                            mod = Modifier.padding(start = 16.dp, bottom = 6.dp))
                         Card {
                         @Composable fun row(item: DictationModel, state: ModelStore.State?) {
                             val loading = state as? ModelStore.State.Loading
                             val selected = item == currentModel && (item.store == null || state == ModelStore.State.Ready)
-                            val waiting = item == pendingModel
-                            val value = when {
-                                selected -> "✓"
-                                loading != null -> "${loading.percent}%"
-                                waiting -> "…"
-                                state == null -> ""
-                                modelAction(state) != null -> stringResource(modelAction(state)!!)
-                                else -> ""
-                            }
                             val note = "${item.size} · ${item.accuracy} · ${item.language}" +
                                 if (loading != null) " · Downloading ${loading.percent}%" else ""
+                            val activate: () -> Unit = {
+                                fun select() { speech.model = item; speech.pendingModel = null; open(Page.Dictation) }
+                                when {
+                                    item.store == null -> select()
+                                    state == ModelStore.State.Ready -> select()
+                                    state == ModelStore.State.WaitingForWifi -> {
+                                        speech.pendingModel = item; item.store.useMobileData(context)
+                                    }
+                                    state is ModelStore.State.Retry || state == ModelStore.State.Available -> {
+                                        speech.pendingModel = item; item.store.download(context)
+                                    }
+                                }
+                            }
                             Column(Modifier.fillMaxWidth()) {
                                 Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Box(Modifier.weight(1f).clickable(role = Role.Button) {
-                                        fun select() { speech.model = item; speech.pendingModel = null; open(Page.Dictation) }
-                                        when {
-                                            item.store == null -> select()
-                                            state == ModelStore.State.Ready -> select()
-                                            state == ModelStore.State.WaitingForWifi -> {
-                                                speech.pendingModel = item; item.store.useMobileData(context)
-                                            }
-                                            state is ModelStore.State.Retry || state == ModelStore.State.Available -> {
-                                                speech.pendingModel = item; item.store.download(context)
-                                            }
-                                        }
-                                    }) {
+                                    Box(Modifier.weight(1f).clickable(role = Role.Button, onClick = activate)) {
                                         Column {
-                                            Label("${item.label} · ${item.origin}", weight = FontWeight.Medium)
+                                            Row(verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Label(item.label, weight = FontWeight.Medium)
+                                                if (item.stream != StreamKind.None) {
+                                                    Box(Modifier.clip(RoundedCornerShape(6.dp))
+                                                        .background(colorResource(R.color.modifier)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                                        Label("LIVE", size = 11, weight = FontWeight.SemiBold)
+                                                    }
+                                                }
+                                            }
                                             Label(note, size = 13, muted = true, lines = if (loading != null) 3 else 2)
                                         }
                                     }
                                     if (selected) Label("✓", muted = true, size = 15)
-                                    else if (value.isNotEmpty()) Label(value, muted = true, size = 15)
-                                    if (state == ModelStore.State.Ready && item.store != null) Action("Delete") {
-                                        item.store.delete(context)
-                                        if (currentModel == item) { speech.model = DictationModel.WhisperTiny; speech.pendingModel = null }
-                                        SpeechModel.releaseSoon()
-                                    }
+                                    else if (loading != null) Label("${loading.percent}%", muted = true, size = 13)
+                                    else if (state != null && state != ModelStore.State.Ready) Icon(
+                                        painterResource(R.drawable.ic_download),
+                                        contentDescription = stringResource(if (state == ModelStore.State.WaitingForWifi)
+                                            R.string.model_use_mobile_data else R.string.model_download),
+                                        modifier = Modifier.size(22.dp).clickable(role = Role.Button, onClick = activate),
+                                        tint = colorResource(R.color.ink))
+                                    if (state == ModelStore.State.Ready && item.store != null) Icon(
+                                        painterResource(R.drawable.ic_delete),
+                                        contentDescription = stringResource(R.string.model_delete),
+                                        modifier = Modifier.size(22.dp).clickable(role = Role.Button) {
+                                            item.store.delete(context)
+                                            if (currentModel == item) { speech.model = DictationModel.WhisperTiny; speech.pendingModel = null }
+                                            SpeechModel.releaseSoon()
+                                        },
+                                        tint = colorResource(R.color.ink))
                                 }
                                 if (loading != null) LinearProgressIndicator(progress = { loading.percent / 100f },
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
