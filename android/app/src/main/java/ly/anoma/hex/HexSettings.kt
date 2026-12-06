@@ -165,51 +165,42 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val signature = remember(revision) { speech.signature }
     val currentModel = remember(revision) { speech.model }
     val pendingModel = remember(revision) { speech.pendingModel }
-    // A live, on-screen sample of what the chosen model costs while a dictation is in progress.
+    // What a dictation cost, sampled silently and shown once under its final transcript.
     fun pssMb(): Long = (context.getSystemService(ActivityManager::class.java)
         ?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()?.totalPss ?: 0).toLong() / 1024L
     val cores = remember { Runtime.getRuntime().availableProcessors().coerceAtLeast(1) }
-    val deviceRamGb = remember {
+    val memory = remember {
         val info = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
-        String.format(Locale.ROOT, "%.1f GB", info.totalMem / 1e9)
+        Pair(String.format(Locale.ROOT, "%.1f GB", info.totalMem / 1e9), (info.totalMem / 1_048_576L).coerceAtLeast(1L))
     }
-    var liveStats by remember { mutableStateOf("") }
+    val deviceRamGb = memory.first
+    val totalRamMb = memory.second
     val livePartial by LiveTranscript.text.collectAsState()
     val finalSummary by LiveTranscript.summary.collectAsState()
     LaunchedEffect(phase, currentModel) {
         if (phase == SpeechPhase.Idle) {
-            liveStats = ""
             val peak = LiveTranscript.peakCores.value
             if (peak > 0) {
+                val cpuPercent = (peak * 100 / cores).coerceAtMost(100.0)
+                val ramPercent = (LiveTranscript.peakRamMb.value * 100.0 / totalRamMb).coerceAtMost(100.0)
                 LiveTranscript.summary.value = String.format(Locale.ROOT,
-                    "After dictation: %.1f cores peak · %d MB peak RAM · %.1f s",
-                    peak, LiveTranscript.peakRamMb.value, LiveTranscript.elapsedMs.value / 1000.0)
+                    "CPU %.2f%% · RAM %.2f%%", cpuPercent, ramPercent)
             }
             return@LaunchedEffect
         }
-        val started = System.nanoTime()
-        LiveTranscript.ramBaselineMb.value = pssMb()
         LiveTranscript.peakCores.value = 0.0
-        LiveTranscript.peakRamMb.value = LiveTranscript.ramBaselineMb.value
-        LiveTranscript.elapsedMs.value = 0L
+        LiveTranscript.peakRamMb.value = 0L
         LiveTranscript.summary.value = ""
         var lastCpu = Process.getElapsedCpuTime()
-        var lastWall = started
+        var lastWall = System.nanoTime()
         while (true) {
             delay(500)
             val wall = System.nanoTime()
             val cpu = Process.getElapsedCpuTime()
             val wallMs = (wall - lastWall) / 1_000_000.0
             val busyCores = if (wallMs > 0) (cpu - lastCpu) / wallMs else 0.0
-            val devicePercent = (busyCores * 100 / cores).toInt().coerceIn(0, 100)
-            val ram = pssMb()
-            val delta = ram - LiveTranscript.ramBaselineMb.value
             LiveTranscript.peakCores.value = maxOf(LiveTranscript.peakCores.value, busyCores)
-            LiveTranscript.peakRamMb.value = maxOf(LiveTranscript.peakRamMb.value, ram)
-            LiveTranscript.elapsedMs.value = (wall - started) / 1_000_000L
-            liveStats = String.format(Locale.ROOT,
-                "CPU %.1f cores · %d%% device · RAM %d MB (%+d MB)",
-                busyCores, devicePercent, ram, delta)
+            LiveTranscript.peakRamMb.value = maxOf(LiveTranscript.peakRamMb.value, pssMb())
             lastCpu = cpu
             lastWall = wall
         }
@@ -384,8 +375,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     else -> R.string.home_finish
                                 }), inverted = true, weight = FontWeight.SemiBold)
                             }
-                            if (liveStats.isNotEmpty()) Box(Modifier.widthIn(max = 150.dp).fillMaxHeight().padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center) { Label(liveStats, inverted = true, size = 11, lines = 2) }
                             if (phase != SpeechPhase.Idle) Box(Modifier.fillMaxHeight().width(68.dp).clickable(role = Role.Button) { cancel() },
                                 contentAlignment = Alignment.Center) { Label(stringResource(R.string.home_cancel), inverted = true, size = 14) }
                         }
@@ -400,8 +389,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             transcriptCut = transcriptCard!!.height < it.size.height - 1 || transcriptCard!!.width < it.size.width - 1
                         }) {
                             SelectionContainer { Label(transcript, mod = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), lines = Int.MAX_VALUE) }
-                            if (finalSummary.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.End) {
+                            if (finalSummary.isNotEmpty()) Row(Modifier.fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.Start) {
                                 Label(finalSummary, muted = true, size = 12, lines = 2)
                             }
                             // iPhone Hex's Copy and Clear. Android 13 and later show their own copied preview.
@@ -820,10 +810,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         @Composable fun row(item: DictationModel, state: ModelStore.State?) {
                             val loading = state as? ModelStore.State.Loading
                             val selected = item == currentModel && (item.store == null || state == ModelStore.State.Ready)
-                            val note = "${item.size} · ${item.accuracy} · ${item.language}" +
-                                if (loading != null) " · Downloading ${loading.percent}%" else ""
+                            val note = "${item.language} · ${item.size} · ${item.accuracy}"
                             val activate: () -> Unit = {
-                                fun select() { speech.model = item; speech.pendingModel = null; open(Page.Dictation) }
+                                fun select() { speech.model = item; speech.pendingModel = null }
                                 when {
                                     item.store == null -> select()
                                     state == ModelStore.State.Ready -> select()
@@ -846,7 +835,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                                 if (item.stream != StreamKind.None) {
                                                     Box(Modifier.clip(RoundedCornerShape(6.dp))
                                                         .background(colorResource(R.color.modifier)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                                        Label("LIVE", size = 11, weight = FontWeight.SemiBold)
+                                                        Label("STREAM", size = 11, weight = FontWeight.SemiBold)
                                                     }
                                                 }
                                             }

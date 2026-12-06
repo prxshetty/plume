@@ -22,10 +22,10 @@ internal enum class DictationModel(
     WhisperBase("Whisper base", "ggml Q5_1", "60 MB", "10.53%", "Multilingual", ModelStore.base, Engine.Standard),
     WhisperSmall("Whisper small", "ggml Q5_1", "190 MB", "5.26%", "Multilingual", ModelStore.small, Engine.Standard, true),
     Parakeet("Parakeet 110M", "TDT-CTC Q8_0", "135 MB", "0.00%", "English", ModelStore.english, Engine.English),
-    NemotronStream("Nemotron streaming", "cache-aware RNN-T", "730 MB", "2.31%", "English",
+    NemotronStream("Nemotron Speech", "cache-aware RNN-T", "730 MB", "2.31%", "English",
         ModelStore.nemotronStream, Engine.English, stream = StreamKind.CacheAware,
         latencyMs = listOf(80, 480, 1040)),
-    ParakeetUnified("Parakeet streaming", "buffered RNN-T", "731 MB", "1.64%", "English",
+    ParakeetUnified("Parakeet Unified", "buffered RNN-T", "731 MB", "1.64%", "English",
         ModelStore.parakeetUnified, Engine.English, stream = StreamKind.Buffered,
         latencyMs = listOf(160, 320, 1120));
 

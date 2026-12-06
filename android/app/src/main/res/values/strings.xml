@@ -61,7 +61,7 @@
     <string name="model_try_again">Try again</string>
     <string name="model_delete">Delete download</string>
     <string name="model_cancel">Cancel download</string>
-    <string name="model_accuracy_note">Accuracy = word error rate. Lower is better.</string>
+    <string name="model_accuracy_note">WER = word error rate. Lower is better.</string>
     <!-- Streaming model latency, shown only when a streaming model is selected. -->
     <string name="model_latency">Latency</string>
     <string name="latency_fast">Fast</string>
