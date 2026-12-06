@@ -768,11 +768,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         if (searching) { endSearch(); return }
         cancelGestures()
         val keyboard = height + extra // the keys' and the strip's height as they are
-        // Turned, the screen is short: the panel may take up to two thirds of it, with smaller cells.
-        val share = if (landscape) 0.67f else 0.6f
-        val grow = minOf(px(KeyboardMetrics.EMOJI_GROW), (resources.displayMetrics.heightPixels * share).toInt() - keyboard).coerceAtLeast(0)
-        // With the number row on, the panel takes its place too, so the keyboard keeps its height.
-        val height = upperHeight(current) + reach + extra + grow
+        // The emoji panel takes the strip and letter rows' place, so it is exactly the keyboard's height.
+        val grow = 0
+        val height = upperHeight(current) + reach + extra
         searchGrow = grow; searchStrip = extra
         // Labs › Keyboard › Emoji search: its bar takes the top of the panel, the grid the rest.
         val bar = if (ime.feedback.emojiSearch) px(EmojiSearchBar.HEIGHT) else 0
