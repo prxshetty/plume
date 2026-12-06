@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -136,8 +137,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     }
     var soundParent by rememberSaveable { mutableStateOf(Page.Dictation) }
     var licence by rememberSaveable { mutableStateOf("") }
-    var practice by remember { mutableStateOf("") }
-    var practiceOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // The activity and the IME write the same preferences.
     // Observe them even while trying the keyboard inside this page.
@@ -310,8 +309,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var transcriptCard by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var transcriptCut by remember { mutableStateOf(false) }
     // With Labs › Keyboard › Test keyboard on Home, what was typed there is painted over too.
-    var practiceCard by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var practiceCut by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
     val cardRadius = with(LocalDensity.current) { 14.dp.toPx() }
     fun sendFeedback() {
@@ -321,7 +318,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
         // Square when scrolled part out of view, so the cut edge's corners are covered too.
         val hide = listOfNotNull(
             transcriptCard?.takeIf { transcript.isNotEmpty() }?.let { it to transcriptCut },
-            practiceCard?.takeIf { practiceOpen && practice.isNotEmpty() }?.let { it to practiceCut },
         ).map { (r, cut) -> android.graphics.RectF(r.left, r.top, r.right, r.bottom) to if (cut) 0f else cardRadius }
         Feedback.captureWindow(activity, hide) { picture ->
             capturing = false
@@ -569,8 +565,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.Appearance -> {
                         Card {
-                            Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
-                                action = { open(Page.KeyColors) })
+                            Entry(stringResource(R.string.key_color), stringResource(R.string.key_color_detail),
+                                stringResource(keyColor.label), action = { open(Page.KeyColors) })
                             Rule()
                             Entry(stringResource(R.string.settings_keyboard_height),
                                 stringResource(R.string.settings_keyboard_height_detail), stringResource(height.label),
@@ -598,41 +594,46 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Label(stringResource(R.string.tools_suggestion_strip), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
                             Card {
-                                listOf("emoji" to R.string.strip_tool_emoji to R.string.strip_tool_emoji_detail,
-                                    "paste" to R.string.strip_tool_paste to R.string.strip_tool_paste_detail,
-                                    "clipboard" to R.string.strip_tool_clipboard to R.string.strip_tool_clipboard_detail,
-                                    "settings" to R.string.strip_tool_settings to R.string.strip_tool_settings_detail,
-                                    "undo" to R.string.strip_tool_undo to R.string.strip_tool_undo_detail)
-                                    .forEachIndexed { i, (tool, note) ->
-                                        val (key, label) = tool
-                                        if (i != 0) Rule()
-                                        Toggle(stringResource(label), stringResource(note), typing.stripTool(key)) { on ->
-                                            typing.setStripTool(key, on)
-                                            typing.keyboardTools = typing.anyStripTool()
-                                        }
+                                fun tool(name: String, label: Int, note: Int, before: Int = 0) {
+                                    if (before != 0) Rule()
+                                    Toggle(stringResource(label), stringResource(note), typing.stripTool(name)) { on ->
+                                        typing.setStripTool(name, on)
+                                        typing.keyboardTools = typing.anyStripTool()
                                     }
+                                }
+                                tool("emoji", R.string.strip_tool_emoji, R.string.strip_tool_emoji_detail)
+                                if (typing.stripTool("emoji")) {
+                                    Rule()
+                                    Toggle(stringResource(R.string.suggestion_emojis), stringResource(R.string.emoji_suggestions_detail),
+                                        emojiSuggestions) { typing.emojiSuggestions = it }
+                                    Rule()
+                                    Toggle(stringResource(R.string.emoji_search), stringResource(R.string.emoji_search_detail),
+                                        emojiSearch, enabled = emojiSuggestions) { typing.emojiSearch = it }
+                                }
+                                Rule()
+                                tool("paste", R.string.strip_tool_paste, R.string.strip_tool_paste_detail)
+                                Rule()
+                                tool("clipboard", R.string.strip_tool_clipboard, R.string.strip_tool_clipboard_detail)
+                                if (typing.stripTool("clipboard")) {
+                                    Rule()
+                                    Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
+                                        clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                        typing.clipboardHistory = it
+                                        if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
+                                    }
+                                    Rule()
+                                    Toggle(stringResource(R.string.suggestion_clipboard), stringResource(R.string.offer_copied_detail),
+                                        offerCopied, enabled = clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                        typing.offerCopied = it
+                                    }
+                                }
+                                Rule()
+                                tool("settings", R.string.strip_tool_settings, R.string.strip_tool_settings_detail)
+                                Rule()
+                                tool("undo", R.string.strip_tool_undo, R.string.strip_tool_undo_detail)
                                 Rule()
                                 Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
                                     toolsBetweenWords, enabled = keyboardTools, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
-                                Rule()
-                                Toggle(stringResource(R.string.suggestion_emojis), stringResource(R.string.emoji_suggestions_detail),
-                                    emojiSuggestions) { typing.emojiSuggestions = it }
-                                Rule()
-                                Toggle(stringResource(R.string.emoji_search), stringResource(R.string.emoji_search_detail),
-                                    emojiSearch, enabled = typing.stripTool("emoji") || emojiSuggestions) {
-                                    typing.emojiSearch = it
-                                }
-                                Rule()
-                                Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
-                                    clipboardHistory, noteLines = Int.MAX_VALUE) {
-                                    typing.clipboardHistory = it
-                                    if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
-                                }
-                                Rule()
-                                Toggle(stringResource(R.string.suggestion_clipboard), stringResource(R.string.offer_copied_detail),
-                                    offerCopied, enabled = clipboardHistory && keyboardTools, noteLines = Int.MAX_VALUE) {
-                                    typing.offerCopied = it
-                                }
                                 Rule()
                                 Toggle(stringResource(R.string.password_manager_suggestions),
                                     stringResource(R.string.password_manager_suggestions_detail),
@@ -720,6 +721,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),
                                     volumeInMenu) { typing.volumeInMenu = it }
                             }
+                            Spacer(Modifier.height(72.dp))
                         }
                     }
                     Page.Emoji -> Unit
@@ -921,16 +923,15 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                 }
-                if (practiceOpen) PracticeCard(practice, Modifier.onGloballyPositioned {
-                    practiceCard = it.boundsInWindow()
-                    practiceCut = practiceCard!!.height < it.size.height - 1 || practiceCard!!.width < it.size.width - 1
-                }) { practice = it }
             }
             Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).size(52.dp)
                 .clip(CircleShape).background(colorResource(R.color.ink))
-                .clickable(role = Role.Button) { practiceOpen = !practiceOpen },
+                .clickable(role = Role.Button) {
+                    context.getSystemService(InputMethodManager::class.java)
+                        ?.toggleSoftInput(InputMethodManager.SHOW_FORCED, InputMethodManager.HIDE_IMPLICIT_ONLY)
+                },
                 contentAlignment = Alignment.Center) {
-                Image(painterResource(if (practiceOpen) R.drawable.ic_cancel else R.drawable.ic_keyboard), null,
+                Image(painterResource(R.drawable.ic_keyboard), null,
                     Modifier.size(24.dp), colorFilter = ColorFilter.tint(colorResource(R.color.page)))
             }
         }
@@ -1006,16 +1007,3 @@ private fun reflow(lines: List<String>) = buildString {
     }
 }
 
-/** The Test keyboard… field: Keyboard's practice field, or Home's with Labs › Keyboard › Test keyboard on Home. */
-@Composable
-private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (String) -> Unit) {
-    val ink = colorResource(R.color.ink)
-    Card(mod) {
-        BasicTextField(value = practice, onValueChange = change, maxLines = 4,
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
-            cursorBrush = SolidColor(ink), decorationBox = { field ->
-                Box { if (practice.isEmpty()) Label(stringResource(R.string.settings_test_keyboard), muted = true); field() }
-            })
-    }
-}
