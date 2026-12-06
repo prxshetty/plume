@@ -104,6 +104,11 @@
     <string name="strip_tool_clipboard">Clipboard</string>
     <string name="strip_tool_settings">Keyboard settings</string>
     <string name="strip_tool_undo">Undo autocorrection</string>
+    <string name="strip_tool_emoji_detail">Emoji button in the strip.</string>
+    <string name="strip_tool_paste_detail">Paste button in the strip.</string>
+    <string name="strip_tool_clipboard_detail">Clipboard button in the strip.</string>
+    <string name="strip_tool_settings_detail">Keyboard settings button in the strip.</string>
+    <string name="strip_tool_undo_detail">Undo autocorrection button in the strip.</string>
     <string name="tools_keyboard">Keyboard</string>
     <string name="dictation_sounds_mute_detail">Silent and vibrate mute these sounds.</string>
     <string name="emoji_suggestions_off_note">Turn on Emoji suggestions to show emoji in the strip.</string>
