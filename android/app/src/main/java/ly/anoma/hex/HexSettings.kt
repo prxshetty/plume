@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -808,7 +809,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.SpeechModel -> {
                         Label(stringResource(R.string.model_accuracy_note), muted = true, size = 13,
-                            mod = Modifier.padding(start = 16.dp, bottom = 6.dp))
+                            mod = Modifier.padding(start = 16.dp, bottom = 6.dp), textAlign = TextAlign.Start)
                         Card {
                         @Composable fun row(item: DictationModel, state: ModelStore.State?) {
                             val loading = state as? ModelStore.State.Loading
@@ -937,9 +938,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
 }
 
 @Composable internal fun Label(text: String, size: Int = 16, weight: FontWeight = FontWeight.Normal,
-                              muted: Boolean = false, inverted: Boolean = false, lines: Int = 1, mod: Modifier = Modifier) {
+                              muted: Boolean = false, inverted: Boolean = false, lines: Int = 1, mod: Modifier = Modifier,
+                              textAlign: TextAlign = TextAlign.Start) {
     BasicText(text, mod, style = TextStyle(fontFamily = inter, fontWeight = weight, fontSize = size.sp,
-        lineHeight = (size + 5).sp, color = colorResource(if (inverted) R.color.page else if (muted) R.color.quiet else R.color.ink)),
+        lineHeight = (size + 5).sp, textAlign = textAlign,
+        color = colorResource(if (inverted) R.color.page else if (muted) R.color.quiet else R.color.ink)),
         maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 /** Plain text as paragraphs: hard-wrapped lines joined so they wrap to the screen, and a short first line
