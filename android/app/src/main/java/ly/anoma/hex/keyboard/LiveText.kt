@@ -22,9 +22,13 @@ internal object LiveText {
         target.finishComposingText()
     }
 
-    /** A rolling snapshot after a cut contains words already committed in the field: show only the new ones. */
-    fun afterCut(text: String, cut: String): String =
-        if (cut.isNotEmpty() && text.startsWith(cut)) text.substring(cut.length).trimStart() else text
+    /** A rolling snapshot after a cut contains [cutChars] characters already committed in the field. Position, not
+     * string equality: a formatting difference must not make the span grow to the whole transcript (and then erase it). */
+    fun afterCut(text: String, cutChars: Int): String = when {
+        cutChars <= 0 -> text
+        text.length > cutChars -> text.substring(cutChars).trimStart()
+        else -> ""
+    }
 
     /** Whether [published] is still intact near the cursor. Edits outside the span leave it intact; an edit inside
      * the span changes it, and inserting a full rolling snapshot there would duplicate what was already said. */

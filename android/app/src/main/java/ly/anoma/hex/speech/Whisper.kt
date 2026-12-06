@@ -53,11 +53,12 @@ internal fun streamingFinalText(bytes: ByteArray?): String {
     return (committed + tentative).trim()
 }
 
-/** What a dictation that was cut short by an edit still owes the field: the words said after the cut. */
-internal fun transcriptAfterCut(text: String, cut: String): String {
-    val whole = text.trim()
-    val prefix = cut.trim()
-    return if (prefix.isNotEmpty() && whole.startsWith(prefix)) whole.substring(prefix.length).trimStart() else text
+/** What a dictation that was cut short by an edit still owes the field: the words said after the cut. The cut is a
+ * character count, not a string: a formatting difference must not return the whole rolling transcript and duplicate it. */
+internal fun transcriptAfterCut(text: String, cutChars: Int): String = when {
+    cutChars <= 0 -> text
+    text.length > cutChars -> text.substring(cutChars).trimStart()
+    else -> ""
 }
 
 internal class LocalSpeech(private val app: Context, private val place: DictationPlace) : Recognizer {
@@ -77,7 +78,7 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
     private var lastPublishAt = 0L
     private var lastPublished = ""
     /** Where a live span was detached by an edit: only what was said after it goes in at ✓. */
-    @Volatile private var cutCommitted = ""
+    @Volatile private var cutChars = 0
 
     override fun prepare(options: SpeechOptions): Boolean {
         val wasStreaming = streaming
@@ -88,7 +89,7 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
         feedFailures = 0
         lastPublishAt = 0L
         lastPublished = ""
-        cutCommitted = ""
+        cutChars = 0
         val loaded = SpeechModel.prepare(app, options.model)
         streamHandle = SpeechModel.englishHandle()
         nativeSession = System.nanoTime()
@@ -170,10 +171,10 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
         LiveTranscript.clear(LiveTranscript.job.value)
     }
 
-    override fun cut() { cutCommitted = LiveTranscript.committed.value }
+    override fun cut() { cutChars = LiveTranscript.committed.value.length }
 
     /** Only the words after an edit that detached the live span; the whole text when nothing was cut. */
-    private fun afterCut(text: String) = transcriptAfterCut(text, cutCommitted)
+    private fun afterCut(text: String) = transcriptAfterCut(text, cutChars)
 
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         if (streaming) {
@@ -197,7 +198,7 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
             streamReadyFlag = false
             LiveTranscript.clear(job)
             val text = afterCut(streamingFinalText(bytes))
-            Log.d("HexSpeech", "finalize ($place): bytes=${bytes?.size ?: -1} chars=${text.length} cut=${cutCommitted.length}")
+            Log.d("HexSpeech", "finalize ($place): bytes=${bytes?.size ?: -1} chars=${text.length} cutChars=$cutChars")
             return Heard(text)
         }
         val decoded = SpeechModel.decode(app, pcm, count, options, job)

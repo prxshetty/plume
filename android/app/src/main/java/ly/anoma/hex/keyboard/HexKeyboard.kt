@@ -124,7 +124,7 @@ class HexKeyboard : InputMethodService() {
     private val field = DictationField()
     /** The composing region holding the live streaming transcript. [cut] is the committed prefix at a point where the
      * composition was finished (Enter, or an edit inside it): later snapshots show only the words after it. */
-    private class LiveSpan(val job: Long, val app: String?, var text: String, val cut: String = "")
+    private class LiveSpan(val job: Long, val app: String?, var text: String, val cutChars: Int = 0)
     private var liveSpan: LiveSpan? = null
     private val liveTarget by lazy { InputConnectionTarget(this) }
     /** The IME is not a LifecycleOwner: its own scope collects live snapshots while the service is alive. */
@@ -681,7 +681,7 @@ class HexKeyboard : InputMethodService() {
         if (span == null) return
         LiveText.remove(liveTarget)
         capture.cut()
-        liveSpan = LiveSpan(span.job, span.app, "", LiveTranscript.committed.value)
+        liveSpan = LiveSpan(span.job, span.app, "", LiveTranscript.committed.value.length)
     }
 
     /** Enter's commitText replaces the composing text with "\n": commit ours first, then start a new composition. */
@@ -709,7 +709,7 @@ class HexKeyboard : InputMethodService() {
             liveSpan = null
         }
         val span = liveSpan
-        val display = LiveText.afterCut(text, span?.cut.orEmpty())
+        val display = LiveText.afterCut(text, span?.cutChars ?: 0)
         if (display.isEmpty() || display == span?.text) return
         if (!LiveText.replace(liveTarget, span?.text.orEmpty(), display)) {
             // An edit inside the composition: leave the person's text alone and show only words said after it.
@@ -718,7 +718,7 @@ class HexKeyboard : InputMethodService() {
             return
         }
         Log.d("HexSpeech", "keyboard live composed: chars=${display.length}")
-        liveSpan = LiveSpan(job, app, display, span?.cut.orEmpty())
+        liveSpan = LiveSpan(job, app, display, span?.cutChars ?: 0)
     }
 
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden. A

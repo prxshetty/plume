@@ -22,10 +22,10 @@ class StreamingTextTest {
     }
 
     @Test fun aCutKeepsOnlyTheWordsSaidAfterIt() {
-        assertEquals("and more", transcriptAfterCut("hello world and more", "hello world"))
+        assertEquals("and more", transcriptAfterCut("hello world and more", "hello world".length))
     }
 
     @Test fun noCutKeepsTheWholeTranscript() {
-        assertEquals("hello world", transcriptAfterCut("hello world", ""))
+        assertEquals("hello world", transcriptAfterCut("hello world", 0))
     }
 }
