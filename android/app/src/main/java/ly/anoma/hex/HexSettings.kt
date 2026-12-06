@@ -594,7 +594,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Label(stringResource(R.string.tools_suggestion_strip), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
                             Card {
-                                fun tool(name: String, label: Int, note: Int, before: Int = 0) {
+                                @Composable fun tool(name: String, label: Int, note: Int, before: Int = 0) {
                                     if (before != 0) Rule()
                                     Toggle(stringResource(label), stringResource(note), typing.stripTool(name)) { on ->
                                         typing.setStripTool(name, on)
