@@ -98,6 +98,9 @@ internal class KeyboardEngine(
     private val fastTaps: () -> FastTaps? = { null },
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
+    /** The IME cuts a live dictation before the editor changes text (Enter, paste). Called only for user actions,
+     * never for this engine's own insertDictation, which can land while a later segment is live. */
+    private val beforeEditorAction: () -> Unit = {},
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -1038,6 +1041,7 @@ internal class KeyboardEngine(
 
     fun enter() {
         emojiQuery?.let { it.enter(); return }
+        beforeEditorAction()
         edited()
         val b = if (keyEventEditor) "" else before()
         // A text replacement that ends the text goes in before the line break or the editor's action;
