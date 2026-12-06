@@ -847,13 +847,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         }
                                     }
                                     if (selected) Label("✓", muted = true, size = 15)
-                                    else if (loading != null) Label("${loading.percent}%", muted = true, size = 13)
-                                    else if (state != null && state != ModelStore.State.Ready) Icon(
+                                    else if (state != null && state != ModelStore.State.Ready && loading == null) Icon(
                                         painterResource(R.drawable.ic_download),
                                         contentDescription = stringResource(if (state == ModelStore.State.WaitingForWifi)
                                             R.string.model_use_mobile_data else R.string.model_download),
                                         modifier = Modifier.size(15.dp).clickable(role = Role.Button, onClick = activate),
                                         tint = colorResource(R.color.ink))
+                                    if (loading != null) Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(progress = { loading.percent / 100f },
+                                            modifier = Modifier.size(22.dp), strokeWidth = 2.dp,
+                                            color = colorResource(R.color.ink), trackColor = colorResource(R.color.rule))
+                                        Label("${loading.percent}", size = 9, weight = FontWeight.SemiBold)
+                                    }
                                     if ((loading != null || state == ModelStore.State.WaitingForWifi) && item.store != null) Icon(
                                         painterResource(R.drawable.ic_cancel),
                                         contentDescription = stringResource(R.string.model_cancel),
@@ -871,11 +876,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                             SpeechModel.releaseSoon()
                                         },
                                         tint = colorResource(R.color.ink))
-                                }
-                                if (loading != null) Box(Modifier.padding(start = 16.dp, bottom = 8.dp)) {
-                                    CircularProgressIndicator(progress = { loading.percent / 100f },
-                                        modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
-                                        color = colorResource(R.color.ink), trackColor = colorResource(R.color.rule))
                                 }
                             }
                         }
