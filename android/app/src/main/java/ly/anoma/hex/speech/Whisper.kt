@@ -11,6 +11,7 @@ import java.io.File
 import java.nio.ShortBuffer
 import java.time.LocalDate
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ThreadPoolExecutor
@@ -170,7 +171,7 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         if (streaming) {
             // Finalize on the feed thread: any queued 200 ms chunks must reach the model before it is finalized.
-            val future = feeder.submit {
+            val future: Future<ByteArray?> = feeder.submit {
                 try {
                     synchronized(streamLock) { Parakeet.streamFinalize(streamHandle) }
                 } catch (e: Throwable) {
