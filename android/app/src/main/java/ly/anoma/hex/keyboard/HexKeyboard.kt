@@ -20,6 +20,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import android.inputmethodservice.InputMethodService
+import android.util.Log
 import android.util.Size
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -687,10 +688,17 @@ class HexKeyboard : InputMethodService() {
     /** Shows the latest streaming snapshot. The flow is process-wide: only this dictation's tagged snapshots count,
      * and empty ones (cleared at ✓ or after a failed feed) must never replace the text in the field. */
     private fun showLive(text: String, job: Long) {
-        if (job == 0L || text.isEmpty() || job != capture.liveJob()) return
+        if (job == 0L || text.isEmpty()) return
+        if (job != capture.liveJob()) {
+            Log.d("HexSpeech", "keyboard live ignored: job=$job live=${capture.liveJob()} phase=${capture.phase}")
+            return
+        }
         val voice = bar
         if (voice != null) { voice.live(text); return }
-        if (engine.secure || currentInputConnection == null) return
+        if (engine.secure || currentInputConnection == null) {
+            Log.d("HexSpeech", "keyboard live ignored: secure=${engine.secure} connected=${currentInputConnection != null}")
+            return
+        }
         val app = currentInputEditorInfo?.packageName
         val existing = liveSpan
         if (existing != null && (existing.job != job || existing.app != app)) {
@@ -703,9 +711,11 @@ class HexKeyboard : InputMethodService() {
         if (display.isEmpty() || display == span?.text) return
         if (!LiveText.replace(liveTarget, span?.text.orEmpty(), display)) {
             // An edit inside the composition: leave the person's text alone and show only words said after it.
+            Log.d("HexSpeech", "keyboard live detached: published=${span?.text?.length ?: 0} chars=${display.length}")
             cutLive(span)
             return
         }
+        Log.d("HexSpeech", "keyboard live composed: chars=${display.length}")
         liveSpan = LiveSpan(job, app, display, span?.cut.orEmpty())
     }
 

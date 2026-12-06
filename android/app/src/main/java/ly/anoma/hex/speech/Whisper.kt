@@ -195,9 +195,12 @@ internal class LocalSpeech(private val app: Context, private val place: Dictatio
             streaming = false
             streamReadyFlag = false
             LiveTranscript.clear(job)
-            return Heard(afterCut(streamingFinalText(bytes)))
+            val text = afterCut(streamingFinalText(bytes))
+            Log.d("HexSpeech", "finalize ($place): bytes=${bytes?.size ?: -1} chars=${text.length} cut=${cutCommitted.length}")
+            return Heard(text)
         }
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
+        Log.d("HexSpeech", "offline decode ($place, ${options.model}): chars=${decoded.text?.length ?: -1}")
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
             decoded.choice?.takeIf { it.probabilities != null }?.language)
     }

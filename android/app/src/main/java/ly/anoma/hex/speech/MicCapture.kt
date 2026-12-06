@@ -217,9 +217,11 @@ internal class MicCapture(
         recorder.execute {
             try {
                 record(ticket)
-            } catch (_: SecurityException) {
+            } catch (e: SecurityException) {
+                Log.w(LOG_TAG, "record denied ($place): ${e.javaClass.simpleName}: ${e.message}")
                 complete(ticket, "Allow the microphone in Hex", failed = true)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(LOG_TAG, "record failed ($place): ${e.javaClass.simpleName}: ${e.message}")
                 complete(ticket, "Microphone unavailable. Try again.", failed = true)
             }
         }
@@ -389,6 +391,7 @@ internal class MicCapture(
             try {
                 if (ticket.cancelled) return@execute
                 val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
+                Log.d(LOG_TAG, "decode ($place, job=${ticket.job}) textChars=${heard.text?.length ?: -1} note=${heard.note}")
                 ticket.spent = recognizer.spent(ticket.job)
                 if (ticket.cancelled) return@execute
                 // Labs › Automatic listens for the language: formatted and inserted in the language it was written in.
