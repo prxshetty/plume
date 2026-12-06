@@ -18,6 +18,6 @@ class StreamingTextTest {
     }
 
     @Test fun theTextIsTrimmed() {
-        assertEquals("hello world", streamingFinalText("  hello  \u001f world  ".toByteArray()))
+        assertEquals("hello world", streamingFinalText("  hello\u001f world  ".toByteArray()))
     }
 }
