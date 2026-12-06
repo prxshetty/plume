@@ -102,6 +102,17 @@ internal fun modelAtTick(tick: Long, prepared: Long, prepareLoaded: Boolean, dec
     else -> ModelAtTick.Loaded
 }
 
+/** A tap of the Hex key while a dictation transcribes starts the next one, except when this one survived a hide:
+ * on a returned keyboard the tap is only checking the transcription, not asking for another recording. */
+internal fun transcribingTapStartsDictation(returnedFromHide: Boolean) = !returnedFromHide
+
+/** Where a finished transcript goes. [ownField]: its original field is still current and safe. Otherwise a dictation
+ * that survived a hide may go into the connected field of the same app ([sameApp]), never into a password field or
+ * another app (that one gets the existing Kept offer instead). */
+internal fun mayPasteTranscript(ownField: Boolean, returnedFromHide: Boolean, sameApp: Boolean,
+                                connected: Boolean, secure: Boolean) =
+    ownField || (returnedFromHide && sameApp && connected && !secure)
+
 /** The last dictation that reached a speech model, for Labs › Diagnostics: durations only, never what was said or typed.
  * Times are ms after ✓ (after recording stopped when it stopped at 1 minute, [tick] false); [insertedMs] is null
  * when no text went in. [timings] are whisper.cpp's (Whisper.timings; null when today's model didn't run, since the
@@ -127,8 +138,9 @@ internal class MicCapture(
     private val place: DictationPlace,
     private val update: (SpeechPhase, String?) -> Unit,
     private val meter: (Float) -> Unit,
-    /** The text, what was heard, the options it was written with and the field number [start] was given. */
-    private val insert: (String, String, SpeechOptions, Int) -> Unit,
+    /** The text, what was heard, the options it was written with, the field number [start] was given, and whether the
+     * dictation survived a hide (so its text may go into the current field of the same app). */
+    private val insert: (String, String, SpeechOptions, Int, Boolean) -> Unit,
 ) {
     private class Ticket(val options: SpeechOptions, val field: Int) {
         val job = jobs.incrementAndGet()
@@ -136,6 +148,9 @@ internal class MicCapture(
         @Volatile var cancelled = false
         /** The keyboard's field went away: its notes aren't shown in the next one. */
         var left = false
+        /** The keyboard hid or the app changed under a running dictation: it keeps recording until ✓, and its text
+         * goes into a field of the same app rather than being dropped when the original field is gone. */
+        @Volatile var background = false
         var done = false
         var note: String? = null
         var text: String? = null
@@ -223,11 +238,25 @@ internal class MicCapture(
         } else cancel(sound = true)
     }
 
+    /** The keyboard hid, or the editor/app changed under a dictation: it keeps recording until ✓, and its text may go
+     * into a field of the same app ([background]) instead of being dropped when the original field is gone. */
+    fun background() {
+        active?.background = true
+        queue.forEach { it.background = true }
+    }
+
+    /** Whether a dictation survived a hide: on a returned keyboard, a tap during Transcribing must not start another. */
+    fun returnedFromHide() = active?.background == true || queue.any { it.background }
+
     /** The keyboard's field went away: a recording stops as with ✓ and is still transcribed, and nothing of it is shown
-     * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it. */
+     * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it.
+     * A [background] recording carries on instead: it is finished by ✓, never by losing its view or field. */
     fun leave() {
         queue.forEach { it.left = true }
-        active?.let { it.left = true; finish() }
+        active?.let {
+            it.left = true
+            if (!it.background) finish()
+        }
     }
 
     /** Nothing recording or transcribing goes in: Next keyboard, Home or the Quick Settings sheet closing. A decode in progress stops too, or the next dictation's load and decode would wait for it. */
@@ -245,7 +274,12 @@ internal class MicCapture(
         publish(SpeechPhase.Idle)
     }
 
-    fun close() { cancel(); recorder.shutdownNow(); transcriber.shutdownNow() }
+    fun close() {
+        cancel()
+        // A posted transcribe/complete must not publish a phase onto a view rebuilt after the service goes away.
+        main.removeCallbacksAndMessages(null)
+        recorder.shutdownNow(); transcriber.shutdownNow()
+    }
 
     private fun current() = when {
         active != null -> phase.takeIf { it == SpeechPhase.Opening || it == SpeechPhase.Listening } ?: SpeechPhase.Listening
@@ -270,7 +304,7 @@ internal class MicCapture(
         while (queue.firstOrNull()?.done == true) {
             val next = queue.removeFirst()
             if (!next.left) shown = next.note ?: shown
-            next.text?.let { insert(it, next.heard ?: it, next.written ?: next.options, next.field) }
+            next.text?.let { insert(it, next.heard ?: it, next.written ?: next.options, next.field, next.background) }
             sound(next)
             next.spent?.let {
                 lastDictation.value = durations(next, it, if (next.text != null) System.nanoTime() else 0L)
@@ -332,7 +366,8 @@ internal class MicCapture(
                 }
             } catch (_: UnsatisfiedLinkError) {
                 complete(ticket, "Speech model unavailable", failed = true)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+                // An Error (out of memory, a native failure) must end the dictation too, or the spinner never clears.
                 complete(ticket, "Couldn’t transcribe. Try again.", failed = true)
             } finally {
                 decoding = null

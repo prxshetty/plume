@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import java.util.Locale
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -169,7 +170,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val cores = remember { Runtime.getRuntime().availableProcessors().coerceAtLeast(1) }
     val deviceRamGb = remember {
         val info = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
-        "%.1f GB".format(info.totalMem / 1e9)
+        String.format(Locale.ROOT, "%.1f GB", info.totalMem / 1e9)
     }
     var liveStats by remember { mutableStateOf("") }
     val livePartial by LiveTranscript.text.collectAsState()
@@ -844,18 +845,20 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Rule(); row(DictationModel.NemotronStream, nemotron)
                         Rule(); row(DictationModel.ParakeetUnified, unified)
                     }
-                    if (currentModel.stream != StreamKind.None) Card {
-                        Label(stringResource(R.string.model_latency), muted = true, size = 14,
-                            mod = Modifier.padding(start = 16.dp, top = 12.dp))
-                        val chosen = remember(revision) { speech.latency(currentModel) }
-                        listOf(R.string.latency_fast, R.string.latency_balanced, R.string.latency_accurate)
-                            .forEachIndexed { i, label ->
-                                Rule()
-                                val name = stringResource(label)
-                                val ms = currentModel.latencyMs.getOrNull(i)
-                                Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "",
-                                    action = { speech.setLatency(currentModel, i) })
-                            }
+                    if (currentModel.stream != StreamKind.None) {
+                        Card {
+                            Label(stringResource(R.string.model_latency), muted = true, size = 14,
+                                mod = Modifier.padding(start = 16.dp, top = 12.dp))
+                            val chosen = remember(revision) { speech.latency(currentModel) }
+                            listOf(R.string.latency_fast, R.string.latency_balanced, R.string.latency_accurate)
+                                .forEachIndexed { i, label ->
+                                    Rule()
+                                    val name = stringResource(label)
+                                    val ms = currentModel.latencyMs.getOrNull(i)
+                                    Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "",
+                                        action = { speech.setLatency(currentModel, i) })
+                                }
+                        }
                     }
                     Page.Language, Page.Layout -> Card {
                         val layout = page == Page.Layout

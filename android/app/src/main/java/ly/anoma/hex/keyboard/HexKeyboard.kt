@@ -47,6 +47,8 @@ import ly.anoma.hex.speech.LocalSpeech
 import ly.anoma.hex.speech.DictationFixStore
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.MicCapture
+import ly.anoma.hex.speech.mayPasteTranscript
+import ly.anoma.hex.speech.transcribingTapStartsDictation
 import ly.anoma.hex.speech.Signature
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechOptions
