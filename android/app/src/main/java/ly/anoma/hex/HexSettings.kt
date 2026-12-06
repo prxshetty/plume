@@ -920,11 +920,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                     }
-                    if (practiceOpen) PracticeCard(practice, Modifier.onGloballyPositioned {
-                        practiceCard = it.boundsInWindow()
-                        practiceCut = practiceCard!!.height < it.size.height - 1 || practiceCard!!.width < it.size.width - 1
-                    }) { practice = it }
                 }
+                if (practiceOpen) PracticeCard(practice, Modifier.onGloballyPositioned {
+                    practiceCard = it.boundsInWindow()
+                    practiceCut = practiceCard!!.height < it.size.height - 1 || practiceCard!!.width < it.size.width - 1
+                }) { practice = it }
             }
             Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).size(52.dp)
                 .clip(CircleShape).background(colorResource(R.color.ink))
