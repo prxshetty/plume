@@ -431,6 +431,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.Dictation -> {
                         Card {
+                            Entry(stringResource(R.string.model_title),
+                                "${currentModel.label} · ${currentModel.accuracy} · ${currentModel.language}",
+                                action = { open(Page.SpeechModel) })
+                        }
+                        Card {
                             Entry(stringResource(R.string.settings_style), value = stringResource(style.label), action = { open(Page.Styles) })
                             Rule(); Toggle(stringResource(R.string.dictation_lowercase), stringResource(R.string.dictation_lowercase_detail),
                                 lowercase) { speech.lowercase = it }
@@ -466,11 +471,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     })
                             }
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
-                        }
-                        Card {
-                            Entry(stringResource(R.string.model_title),
-                                "${currentModel.label} · ${currentModel.accuracy} · ${currentModel.language}",
-                                action = { open(Page.SpeechModel) })
                         }
                         Card {
                             Toggle(stringResource(R.string.listen_for_language), stringResource(R.string.listen_for_language_detail),
@@ -563,7 +563,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.Appearance -> {
                         Card {
-                            Entry(stringResource(R.string.settings_keyboard_height), value = stringResource(height.label),
+                            Entry(stringResource(R.string.settings_keyboard_height),
+                                stringResource(R.string.settings_keyboard_height_detail), stringResource(height.label),
                                 action = { open(Page.Height) })
                             Rule(); Toggle(stringResource(R.string.settings_popups), stringResource(R.string.settings_popups_detail),
                                 popups) { typing.popups = it }
@@ -589,64 +590,84 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                     Page.Tools -> {
-                        Card {
-                            Toggle(stringResource(R.string.keyboard_tools), stringResource(R.string.keyboard_tools_detail),
-                                keyboardTools) { typing.keyboardTools = it }
-                            Rule()
-                            Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
-                                toolsBetweenWords, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
-                            Rule()
-                            Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
-                                clipboardHistory, noteLines = Int.MAX_VALUE) {
-                                typing.clipboardHistory = it
-                                if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Label(stringResource(R.string.tools_suggestion_strip), muted = true, size = 14,
+                                mod = Modifier.padding(start = 16.dp))
+                            Card {
+                                Toggle(stringResource(R.string.keyboard_tools), stringResource(R.string.keyboard_tools_detail),
+                                    keyboardTools) { typing.keyboardTools = it }
+                                if (keyboardTools) {
+                                    Rule()
+                                    Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
+                                        toolsBetweenWords, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
+                                    Rule()
+                                    Toggle(stringResource(R.string.password_manager_suggestions),
+                                        stringResource(R.string.password_manager_suggestions_detail),
+                                        passwordManager) { typing.passwordManagerSuggestions = it }
+                                }
+                                Rule()
+                                Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
+                                    clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                    typing.clipboardHistory = it
+                                    if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
+                                }
+                                if (clipboardHistory) {
+                                    Rule()
+                                    if (keyboardTools) Toggle(stringResource(R.string.offer_copied),
+                                        stringResource(R.string.offer_copied_detail), offerCopied, noteLines = Int.MAX_VALUE) {
+                                        typing.offerCopied = it
+                                    } else Label(stringResource(R.string.tools_offer_copied_needs), muted = true, size = 13,
+                                        lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                                }
+                                Rule()
+                                Toggle(stringResource(R.string.smart_quotes), stringResource(R.string.smart_quotes_detail),
+                                    smartQuotes) { typing.smartQuotes = it }
+                                Rule()
+                                Toggle(stringResource(R.string.closing_quote_takes_space), stringResource(R.string.closing_quote_takes_space_detail),
+                                    closingQuoteTakesSpace) { typing.closingQuoteTakesSpace = it }
+                                Rule()
+                                Toggle(stringResource(R.string.marks_take_fix_space), stringResource(R.string.marks_take_fix_space_detail),
+                                    marksTakeFixSpace) { typing.marksTakeFixSpace = it }
+                                Rule()
+                                Toggle(stringResource(R.string.marks_keep_space), stringResource(R.string.marks_keep_space_detail),
+                                    marksKeepSpace) { typing.marksKeepSpace = it }
+                                Rule()
+                                Toggle(stringResource(R.string.swipe_delete_letters), stringResource(R.string.swipe_delete_letters_detail),
+                                    swipeDeleteLetters) { typing.swipeDeleteLetters = it }
+                                Rule()
+                                DeleteWordsRows(typing, revision)
+                                Rule()
+                                Toggle(stringResource(R.string.hold_click), stringResource(R.string.hold_click_detail),
+                                    holdClick) { typing.holdClick = it }
+                                Rule()
+                                Toggle(stringResource(R.string.slide_ticks), stringResource(R.string.slide_ticks_detail),
+                                    slideTicks) { typing.slideTicks = it }
                             }
-                            Rule()
-                            Toggle(stringResource(R.string.offer_copied), stringResource(R.string.offer_copied_detail),
-                                offerCopied, noteLines = Int.MAX_VALUE) { typing.offerCopied = it }
-                            Rule()
-                            Toggle(stringResource(R.string.password_manager_suggestions),
-                                stringResource(R.string.password_manager_suggestions_detail),
-                                passwordManager) { typing.passwordManagerSuggestions = it }
-                            Rule()
-                            Toggle(stringResource(R.string.smart_quotes), stringResource(R.string.smart_quotes_detail),
-                                smartQuotes) { typing.smartQuotes = it }
-                            Rule()
-                            Toggle(stringResource(R.string.closing_quote_takes_space), stringResource(R.string.closing_quote_takes_space_detail),
-                                closingQuoteTakesSpace) { typing.closingQuoteTakesSpace = it }
-                            Rule()
-                            Toggle(stringResource(R.string.marks_take_fix_space), stringResource(R.string.marks_take_fix_space_detail),
-                                marksTakeFixSpace) { typing.marksTakeFixSpace = it }
-                            Rule()
-                            Toggle(stringResource(R.string.marks_keep_space), stringResource(R.string.marks_keep_space_detail),
-                                marksKeepSpace) { typing.marksKeepSpace = it }
-                            Rule()
-                            Toggle(stringResource(R.string.swipe_delete_letters), stringResource(R.string.swipe_delete_letters_detail),
-                                swipeDeleteLetters) { typing.swipeDeleteLetters = it }
-                            Rule()
-                            DeleteWordsRows(typing, revision)
-                            Rule()
-                            Toggle(stringResource(R.string.hold_click), stringResource(R.string.hold_click_detail),
-                                holdClick) { typing.holdClick = it }
-                            Rule()
-                            Toggle(stringResource(R.string.slide_ticks), stringResource(R.string.slide_ticks_detail),
-                                slideTicks) { typing.slideTicks = it }
-                            Rule()
-                            Toggle(stringResource(R.string.voice_bar_from_menu), stringResource(R.string.voice_bar_from_menu_detail),
-                                voiceBarFromMenu) { typing.voiceBarFromMenu = it }
-                            Rule()
-                            Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),
-                                volumeInMenu) { typing.volumeInMenu = it }
+                            Label(stringResource(R.string.tools_hex_menu), muted = true, size = 14,
+                                mod = Modifier.padding(start = 16.dp))
+                            Card {
+                                Toggle(stringResource(R.string.voice_bar_from_menu), stringResource(R.string.voice_bar_from_menu_detail),
+                                    voiceBarFromMenu) { typing.voiceBarFromMenu = it }
+                                Rule()
+                                Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),
+                                    volumeInMenu) { typing.volumeInMenu = it }
+                            }
                         }
                     }
-                    Page.Emoji -> Card {
+                                        Page.Emoji -> Card {
                         Toggle(stringResource(R.string.emoji_suggestions), stringResource(R.string.emoji_suggestions_detail),
                             emojiSuggestions) { typing.emojiSuggestions = it }
-                        Rule()
-                        Toggle(stringResource(R.string.emoji_search), stringResource(R.string.emoji_search_detail),
-                            emojiSearch) { typing.emojiSearch = it }
+                        if (emojiSuggestions) {
+                            Rule()
+                            Toggle(stringResource(R.string.emoji_search), stringResource(R.string.emoji_search_detail),
+                                emojiSearch) { typing.emojiSearch = it }
+                        } else {
+                            Rule()
+                            Label(stringResource(R.string.emoji_suggestions_off_note), muted = true, size = 13,
+                                lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                        }
                     }
-                    Page.Privacy -> {
+                                        Page.Privacy -> {
                         // A statement, not rows that look tappable.
                         // The promise is never cut short: it wraps, with the lock beside its first line.
                         Row(verticalAlignment = Alignment.Top) {
@@ -850,7 +871,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         },
                                         tint = colorResource(R.color.ink))
                                     if (state == ModelStore.State.Ready && item.store != null) Icon(
-                                        painterResource(R.drawable.ic_delete),
+                                        painterResource(R.drawable.ic_trash),
                                         contentDescription = stringResource(R.string.model_delete),
                                         modifier = Modifier.size(15.dp).clickable(role = Role.Button) {
                                             item.store.delete(context)
