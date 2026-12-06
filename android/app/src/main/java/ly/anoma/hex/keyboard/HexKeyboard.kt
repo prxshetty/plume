@@ -121,9 +121,9 @@ class HexKeyboard : InputMethodService() {
     private lateinit var capture: MicCapture
     /** The field dictations are spoken in, so a text only ever goes back into its own. */
     private val field = DictationField()
-    /** The composing region holding the live streaming transcript. [detached] means the person edited inside it:
-     * Android's composition was finished, and only words said after that point go in at ✓. */
-    private class LiveSpan(val job: Long, val app: String?, var text: String, var detached: Boolean = false)
+    /** The composing region holding the live streaming transcript. [cut] is the committed prefix at a point where the
+     * composition was finished (Enter, or an edit inside it): later snapshots show only the words after it. */
+    private class LiveSpan(val job: Long, val app: String?, var text: String, val cut: String = "")
     private var liveSpan: LiveSpan? = null
     private val liveTarget by lazy { InputConnectionTarget(this) }
     /** The IME is not a LifecycleOwner: its own scope collects live snapshots while the service is alive. */
@@ -671,6 +671,19 @@ class HexKeyboard : InputMethodService() {
     private fun showLevel(level: Float) {
         bar?.setLevel(level); view?.setLevel(level)
     }
+    /** Finishes the live composition as ordinary text and remembers the cut, so later snapshots only show the words
+     * said after it and ✓ only inserts those. Used when the person edits inside the composition and before Enter
+     * commits text (commitText would replace the composition with the line break). */
+    private fun cutLive(span: LiveSpan?) {
+        if (span == null) return
+        LiveText.remove(liveTarget)
+        capture.cut()
+        liveSpan = LiveSpan(span.job, span.app, "", LiveTranscript.committed.value)
+    }
+
+    /** Enter's commitText replaces the composing text with "\n": commit ours first, then start a new composition. */
+    internal fun beforeEditorCommit() = cutLive(liveSpan)
+
     /** Shows the latest streaming snapshot. The flow is process-wide: only this dictation's tagged snapshots count,
      * and empty ones (cleared at ✓ or after a failed feed) must never replace the text in the field. */
     private fun showLive(text: String, job: Long) {
@@ -686,15 +699,14 @@ class HexKeyboard : InputMethodService() {
             liveSpan = null
         }
         val span = liveSpan
-        if (span?.detached == true || span?.text == text) return
-        if (!LiveText.replace(liveTarget, span?.text.orEmpty(), text)) {
-            // An edit inside the composition: leave the person's text alone, and insert only words said after it at ✓.
-            LiveText.remove(liveTarget)
-            capture.cut()
-            span?.detached = true
+        val display = LiveText.afterCut(text, span?.cut.orEmpty())
+        if (display.isEmpty() || display == span?.text) return
+        if (!LiveText.replace(liveTarget, span?.text.orEmpty(), display)) {
+            // An edit inside the composition: leave the person's text alone and show only words said after it.
+            cutLive(span)
             return
         }
-        liveSpan = LiveSpan(job, app, text, span?.detached ?: false)
+        liveSpan = LiveSpan(job, app, display, span?.cut.orEmpty())
     }
 
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden. A

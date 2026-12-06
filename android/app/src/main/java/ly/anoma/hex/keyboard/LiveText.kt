@@ -15,6 +15,10 @@ internal object LiveText {
     /** Leaves the provisional text where it is as ordinary text, ready for the final transcript at the cursor. */
     fun remove(target: KeyboardTextTarget) = target.finishComposingText()
 
+    /** A rolling snapshot after a cut contains words already committed in the field: show only the new ones. */
+    fun afterCut(text: String, cut: String): String =
+        if (cut.isNotEmpty() && text.startsWith(cut)) text.substring(cut.length).trimStart() else text
+
     /** Whether [published] is still intact near the cursor. Edits outside the span leave it intact; an edit inside
      * the span changes it, and inserting a full rolling snapshot there would duplicate what was already said. */
     fun matches(target: KeyboardTextTarget, published: String): Boolean {

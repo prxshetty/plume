@@ -72,13 +72,21 @@ class LiveTextTest {
         assertEquals("Hi hello world", field.text)
     }
 
-    @Test fun enterCommitsTheOldSnapshotAndTheNextOneIsComposedAtTheNewCursor() {
+    @Test fun enterFinishesTheOldCompositionAndTheNextSnapshotShowsOnlyNewWords() {
         val field = LiveField("Hi ")
         assertTrue(LiveText.replace(field, "", "hello"))
+        LiveText.remove(field) // finished before Enter's commitText replaces the composing text
         field.commit("\n")
         assertTrue(LiveText.matches(field, "hello"))
-        assertTrue(LiveText.replace(field, "hello", "hello world"))
-        assertEquals("Hi hello\nhello world", field.text)
+        val next = LiveText.afterCut("hello world", "hello")
+        assertEquals("world", next)
+        assertTrue(LiveText.replace(field, "", next))
+        assertEquals("Hi hello\nworld", field.text)
+    }
+
+    @Test fun aCutLeavesOnlyTheWordsSaidAfterIt() {
+        assertEquals("and more", LiveText.afterCut("hello world and more", "hello world"))
+        assertEquals("hello world", LiveText.afterCut("hello world", ""))
     }
 
     @Test fun aCursorMovedAwayKeepsTheOldSnapshotIntact() {

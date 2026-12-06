@@ -662,7 +662,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         PadAction.Letters -> ime.engine.letters()
         PadAction.SymbolsPage -> ime.engine.symbolsPage()
         PadAction.Space -> ime.engine.space()
-        PadAction.Enter -> ime.engine.enter()
+        PadAction.Enter -> { ime.beforeEditorCommit(); ime.engine.enter() }
         PadAction.Delete -> ime.engine.delete()
     }
 
