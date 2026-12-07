@@ -21,6 +21,18 @@ class AskClientTest {
         assertEquals(emptyList<String>(), replyTexts("not json"))
     }
 
+    @Test fun aDelimitedReplyBecomesThreeOptions() {
+        assertEquals(listOf("Yes", "No", "Maybe"), parseAskReply("Yes\n---\nNo\n---\nMaybe"))
+    }
+
+    @Test fun anUndelimitedReplyIsOneItem() {
+        assertEquals(listOf("Because it was late."), parseAskReply("Because it was late."))
+    }
+
+    @Test fun blankPartsAreDropped() {
+        assertEquals(listOf("Yes"), parseAskReply("  Yes \n---\n   "))
+    }
+
     @Test fun theEndpointsOwnErrorIsKeptShort() {
         assertEquals("Invalid model", serverError("""{"error":{"message":"Invalid model"}}"""))
         assertNull(serverError("""{"choices":[]}"""))

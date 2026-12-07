@@ -15,10 +15,14 @@ internal object AskPrompt {
     const val DEFAULT_PROMPT = "Write a reply to this conversation. Reply as the person using the keyboard."
 
     fun messages(prompt: String, context: AskContext): List<AskMessage> {
-        val system = "You write one message the person can send from their keyboard. Output only the message " +
-            "itself: no quotes, labels, explanation or markdown unless the message needs it. The instruction " +
-            "from the person may ask for a reply, a rewrite or something else; follow it. Match the language " +
-            "and tone of what is on screen, and keep it as short as a person would type."
+        val system = "You write one or a few messages the person can send from their keyboard. " +
+            "If the person asks for a message to send, reply with three clearly different options, " +
+            "one per paragraph, separated by a line containing only three dashes (---). " +
+            "Do not number or label them. If the person asks a question or wants an explanation, " +
+            "reply with one answer and no dashes. Output nothing else: no preamble, quotes or markdown " +
+            "unless the message needs it. Follow the person's instruction, which may ask for a reply, " +
+            "a rewrite or something else. Match the language and tone of what is on screen, " +
+            "and keep each option as short as a person would type."
         val body = buildString {
             val screen = context.screen?.takeIf { it.isNotBlank() }
             if (screen != null) {

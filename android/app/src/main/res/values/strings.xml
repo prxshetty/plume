@@ -160,7 +160,14 @@
     <string name="ask_cancel">Cancel</string>
     <string name="ask_sending">Asking…</string>
     <string name="ask_reading">Reading the screen…</string>
+    <string name="ask_picture_busy">Taking a picture…</string>
     <string name="ask_replace">Replace</string>
+    <string name="ask_result_title">Reply</string>
+    <string name="ask_options_title">Reply options — tap one to replace your text</string>
+    <string name="ask_answer_title">Answer</string>
+    <string name="ask_insert">Insert</string>
+    <string name="ask_copy">Copy</string>
+    <string name="ask_dismiss">Dismiss</string>
     <string name="ask_sent_text">Only what you typed is sent.</string>
     <string name="ask_sent_screen">Text from this app is sent too.</string>
     <string name="ask_sent_picture">A picture of this app is sent.</string>
@@ -176,6 +183,7 @@
     <string name="ask_failed_bad_url">That endpoint isn’t a valid address.</string>
     <string name="ask_failed_bad_answer">The endpoint’s answer wasn’t a reply Hex could read.</string>
     <string name="ask_failed_no_field">The text field went away. Open it again and tap Ask.</string>
+    <string name="ask_failed_secure">Hex can’t ask in a password field.</string>
     <string name="ask_failed_empty_field">Type what you want first, or turn on screen context.</string>
     <string name="ask_failed_picture">Couldn’t take a picture of this app. Try again.</string>
     <string name="ask_failed_busy">A reply is already on its way.</string>

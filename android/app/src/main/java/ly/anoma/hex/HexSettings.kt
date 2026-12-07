@@ -855,7 +855,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Toggle(stringResource(R.string.ask_empty_suggest), stringResource(R.string.ask_empty_suggest_detail),
                                 askEmpty, noteLines = Int.MAX_VALUE) { on -> askEmpty = on; askPrefs.emptySuggests = on }
                             Rule()
-                            Field(stringResource(R.string.ask_empty_prompt), askEmptyPrompt, stringResource(R.string.ask_empty_prompt_hint)) {
+                            Field(stringResource(R.string.ask_empty_prompt), askEmptyPrompt,
+                                stringResource(R.string.ask_empty_prompt_hint), enabled = askEmpty) {
                                 askEmptyPrompt = it; askPrefs.emptyPrompt = it
                             }
                         }
@@ -1112,13 +1113,14 @@ private fun reflow(lines: List<String>) = buildString {
 
 /** Settings › Ask's text rows: a title, then the value over a rule, with its hint while empty. */
 @Composable private fun Field(title: String, value: String, hint: String, password: Boolean = false,
-                              change: (String) -> Unit) {
+                              enabled: Boolean = true, change: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Label(title, weight = FontWeight.Medium)
-        BasicTextField(value = value, onValueChange = change, singleLine = true,
+        Label(title, weight = FontWeight.Medium, muted = !enabled)
+        BasicTextField(value = value, onValueChange = change, singleLine = true, enabled = enabled,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            textStyle = TextStyle(fontFamily = inter, fontSize = 15.sp, color = colorResource(R.color.ink)),
-            cursorBrush = SolidColor(colorResource(R.color.ink)),
+            textStyle = TextStyle(fontFamily = inter, fontSize = 15.sp,
+                color = colorResource(if (enabled) R.color.ink else R.color.quiet)),
+            cursorBrush = SolidColor(if (enabled) colorResource(R.color.ink) else Color.Transparent),
             keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
                 imeAction = ImeAction.Next),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,

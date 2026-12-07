@@ -11,10 +11,17 @@ import org.json.JSONObject
 
 /** What one request came to. [reason] is a stable code the page turns into words. */
 internal sealed interface AskOutcome {
-    data class Reply(val text: String) : AskOutcome
+    data class Reply(val items: List<AskResultItem>) : AskOutcome
     data class Failed(val reason: String, val detail: String? = null) : AskOutcome
     data object Cancelled : AskOutcome
 }
+
+/** One request asks for three reply options separated by a delimiter when the person wants a message to send,
+ * or one answer when they asked a question. A model that ignores the format still gives one usable item. */
+internal fun parseAskReply(text: String): List<String> = text
+    .split(Regex("(?m)^\\s*-{3,}\\s*$"))
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
 
 /** One OpenAI-compatible chat completion, off the main thread, cancellable, and never logged. The person can
  * have at most one in flight. No `n`: many compatible endpoints reject it above one. */
@@ -85,8 +92,9 @@ internal class AskClient {
                 status == 404 -> AskOutcome.Failed("not-found", serverError(answer))
                 status == 429 -> AskOutcome.Failed("rate", serverError(answer))
                 status >= 400 -> AskOutcome.Failed("http-$status", serverError(answer))
-                else -> replyTexts(answer).firstOrNull()?.let { AskOutcome.Reply(it) }
-                    ?: AskOutcome.Failed("empty")
+                else -> replyTexts(answer).firstOrNull()?.let { body ->
+                    AskOutcome.Reply(parseAskReply(body).map { AskResultItem.Text(it) })
+                } ?: AskOutcome.Failed("empty")
             }
         } finally {
             this.connection = null

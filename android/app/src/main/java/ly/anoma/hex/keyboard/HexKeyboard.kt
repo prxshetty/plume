@@ -48,6 +48,9 @@ import ly.anoma.hex.BuildConfig
 import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
 import ly.anoma.hex.ask.AskPreferences
+import ly.anoma.hex.ask.AskOutcome
+import ly.anoma.hex.ask.AskRunner
+import ly.anoma.hex.ask.askFailure
 import ly.anoma.hex.diagnostics.Diagnostics
 import ly.anoma.hex.speech.LOW_MEMORY_NOTE
 import ly.anoma.hex.speech.MIC_MUTED_NOTE
@@ -138,8 +141,10 @@ class HexKeyboard : InputMethodService() {
     /** The IME is not a LifecycleOwner: its own scope collects live snapshots while the service is alive. */
     private val liveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val preferences by lazy { SpeechPreferences(this) }
-    /** Settings › Ask: the endpoint Ask sends to, and whether it may read the screen. Kept in private storage. */
+    /** Settings › Ask: the endpoint Ask sends to, and what it may read. Kept in private storage. */
     internal val ask by lazy { AskPreferences(this) }
+    /** One Ask request at a time, driven by the strip's sparkle. */
+    internal val askRunner by lazy { AskRunner(this) }
     /** Labs › Learn from my fixes: the word pairs, their counts and when each was last made, and the
      * tracker's reports. */
     private val fixes by lazy { DictationFixStore(this) }
@@ -530,6 +535,34 @@ class HexKeyboard : InputMethodService() {
     internal fun openAskSettings() = startActivity(Intent(this, MainActivity::class.java)
         .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_ASK)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+    /** The strip's Ask button: one tap sends the field's text (or the empty-field prompt) with the chosen context.
+     * A spinner sits in the strip while it runs; the reply opens in the menu when it arrives. */
+    internal fun askNow() {
+        if (!ask.ready || engine.secure) return
+        askRunner.start(this,
+            onStatus = { status ->
+                if (status == null) view?.notice(null) else view?.notice(StripNotice(status,
+                    getString(R.string.ask_cancel), { askRunner.cancel(); view?.notice(null) },
+                    { askRunner.cancel(); view?.notice(null) }))
+            },
+            onDone = { outcome ->
+                view?.notice(null)
+                when (outcome) {
+                    is AskOutcome.Reply -> view?.openAskResult(outcome)
+                    is AskOutcome.Failed -> view?.notice(StripNotice(
+                        askFailure(this, outcome.reason), getString(R.string.ask_try_again),
+                        { askNow() }, { view?.notice(null) }))
+                    AskOutcome.Cancelled -> Unit
+                }
+            })
+    }
+    /** An answer is inserted at the cursor; a reply option replaces the typed prompt instead. */
+    internal fun insertAskText(text: String): Boolean {
+        if (engine.secure || text.isEmpty()) return false
+        if (currentInputConnection?.commitText(text, 1) != true) return false
+        engine.pasted()
+        return true
+    }
     /** Replace the instruction the person typed with the reply they picked. The field is re-read first: if the text
      * changed while the request ran, nothing is touched. */
     internal fun replaceAskText(text: String, original: String, wasSelection: Boolean): Boolean {
@@ -921,6 +954,7 @@ class HexKeyboard : InputMethodService() {
         bar?.removeCallbacks(pendingLeave)
         viewing = false; watchClipboard()
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
+        askRunner.cancel(); view?.notice(null)
         capture.background()
         if (fieldGone) capture.leave()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }

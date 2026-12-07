@@ -1,15 +1,21 @@
 package ly.anoma.hex.keyboard
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import ly.anoma.hex.R
-import ly.anoma.hex.ask.AskPage
+import ly.anoma.hex.ask.AskOutcome
+import ly.anoma.hex.ask.ImageCommit
 import ly.anoma.hex.ask.ScreenReader
+import ly.anoma.hex.ask.text
 import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.Style
@@ -22,20 +28,15 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
-        Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard), Ask(R.string.settings_ask),
+        Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
+        Ask(R.string.settings_ask), Reply(R.string.ask_result_title),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
     private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
-    /** Settings › Ask's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
-    private val ask = AskPage(context, body, ime, redraw = { show(Page.Ask) }, close = close,
-        openSettings = { close(); ime.openAskSettings() },
-        replace = { text, original, wasSelection ->
-            val done = ime.replaceAskText(text, original, wasSelection)
-            if (done) close()
-            done
-        })
+    private var result: AskOutcome.Reply? = null
+    private var changed = false
     private var direct = false
     private val prefs get() = ime.preferences
     init { addView(body); isFillViewport = true }
@@ -60,20 +61,25 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         return s(R.string.keyboard_menu_automatic) + if (choices) " · " + among.joinToString(s(R.string.language_list_separator)) { it.label } else ""
     }
     /** More characters came from a key, so going back leaves the menu. */
-    fun back() { if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct || page == Page.Ask && direct) close() else home() }
+    fun back() {
+        if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct ||
+            page == Page.Ask && direct || page == Page.Reply && direct) close() else home()
+    }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
     }
-    /** The strip's Ask tool: a fresh page, and Send always shows its context first. */
-    fun askPage(direct: Boolean) {
-        this.direct = direct; ask.begin(); show(Page.Ask)
+    /** The Hex menu's Ask entry: settings for what goes with the next Ask, not the feature itself. */
+    fun askSettingsPage(direct: Boolean) {
+        this.direct = direct; show(Page.Ask)
     }
-    /** The menu closed: a request in flight cannot land after it. */
-    fun askClosed() = ask.cancel()
+    /** The result from the strip's sparkle opens here for approval. */
+    fun askResult(next: AskOutcome.Reply) {
+        this.direct = true; result = next; changed = false; show(Page.Reply)
+    }
+    /** The menu closed; the request is cancelled by KeyboardView. */
+    fun askClosed() = Unit
 
     private fun show(next: Page) {
-        // A request belongs to its page: leaving Ask drops it, so its answer can't reopen the menu later.
-        if (page == Page.Ask && next != Page.Ask) ask.cancel()
         // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
         val again = next == Page.Clipboard && page == Page.Clipboard
         page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
@@ -82,12 +88,12 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 // Labs › Keyboard › Clipboard history; never in a password field.
                 if (ime.feedback.clipboardHistory && !ime.engine.secure)
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
-                // Settings › Ask, once an endpoint and a model are set: the strip's Ask tool is optional.
-                if (ime.ask.ready) row(s(R.string.settings_ask), "") { askPage(direct = false) }
-                // One-tap screen mode, only when Android's accessibility grant makes it possible.
+                // Settings › Ask, once an endpoint and a model are set: the sparkle uses them directly.
+                if (ime.ask.ready) row(s(R.string.settings_ask), s(R.string.keyboard_menu_arrow)) { askSettingsPage(direct = false) }
+                // The context chosen here is what the next sparkle tap sends.
                 if (ime.ask.ready && ScreenReader.enabled(context)) {
                     val mode = ime.ask.screenMode
-                    row(context.getString(R.string.ask_screen_mode, s(mode.label)), "") { ime.ask.cycleScreenMode(); home() }
+                    row(context.getString(R.string.ask_screen_mode, s(mode.label)), "") { ime.ask.cycleScreenMode(); show(Page.Home) }
                 }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
@@ -131,8 +137,75 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             }
             Page.Accents -> Unit
             Page.Clipboard -> clipboard.fill()
-            Page.Ask -> ask.fill()
+            Page.Ask -> askSettings()
+            Page.Reply -> askResultPage()
         }
+    }
+
+    /** Settings for the next Ask: the input context and whether an empty field uses the saved prompt. */
+    private fun askSettings() {
+        if (!ScreenReader.enabled(context)) {
+            row(s(R.string.ask_screen_needs_permission), "") {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        } else {
+            val mode = ime.ask.screenMode
+            row(context.getString(R.string.ask_screen_mode, s(mode.label)), "") {
+                ime.ask.cycleScreenMode(); show(Page.Ask)
+            }
+        }
+        row(s(R.string.ask_empty_suggest), onOff(ime.ask.emptySuggests)) {
+            ime.ask.emptySuggests = !ime.ask.emptySuggests; show(Page.Ask)
+        }
+        row(s(R.string.ask_settings), s(R.string.keyboard_menu_arrow)) { close(); ime.openAskSettings() }
+    }
+
+    /** Several parts mean reply options; one part means an answer to insert or copy. */
+    private fun askResultPage() {
+        val items = result?.items.orEmpty()
+        if (changed) header(s(R.string.ask_changed))
+        if (items.size > 1) {
+            header(s(R.string.ask_options_title))
+            items.forEach { item ->
+                val text = item.text ?: return@forEach
+                row(text, "") {
+                    if (ime.replaceAskText(text, ime.askRunner.prompt, ime.askRunner.wasSelection)) close()
+                    else { changed = true; show(Page.Reply) }
+                }
+            }
+        } else {
+            header(s(R.string.ask_answer_title))
+            val text = items.firstOrNull()?.text.orEmpty()
+            body.addView(TextView(context).apply {
+                this.text = text
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
+                setTextColor(context.getColor(R.color.ink)); setPadding(dp(16), dp(10), dp(16), dp(14))
+                setTextIsSelectable(true)
+            }, LinearLayout.LayoutParams(-1, -2))
+            row(s(R.string.ask_insert), "") { if (ime.insertAskText(text)) close() }
+            row(s(R.string.ask_copy), "") {
+                context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.app_name), text))
+                close()
+            }
+            row(s(R.string.ask_dismiss), "") { close() }
+        }
+    }
+
+    /** An image result uses Android's content-commit route where the editor accepts it. */
+    private fun insertImage(uri: android.net.Uri, label: String) {
+        val ic = ime.currentInputConnection ?: return
+        if (!ImageCommit.commit(context, ic, uri, label) && !ImageCommit.copyToClipboard(context, uri, label)) close()
+        else close()
+    }
+
+    private fun header(text: String) {
+        body.addView(TextView(context).apply {
+            this.text = text
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f); useInter(500); includeFontPadding = false
+            setTextColor(context.getColor(R.color.quiet)); setPadding(dp(16), dp(10), dp(16), dp(2))
+        }, LinearLayout.LayoutParams(-1, -2))
     }
 
     /** Android chooses the stream (media while something plays, else its default), as a volume key would; ADJUST_SAME

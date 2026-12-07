@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
 import ly.anoma.hex.R
+import ly.anoma.hex.ask.AskOutcome
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.typing.Suggestion
 
@@ -103,8 +104,13 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     fun openLanguageMenu() { openMenu(); menu.language() }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */
     fun openClipboard() { openMenu(); if (menu.visibility == VISIBLE) menu.clipboardPage(direct = true) }
-    /** The strip's Ask tool: the menu's Ask page, which going back closes. */
-    fun openAsk() { openMenu(); if (menu.visibility == VISIBLE) menu.askPage(direct = true) }
+    /** The Ask result arrives with no extra tap: the reply is ready in the menu for approval. */
+    fun openAskResult(result: AskOutcome.Reply) {
+        if (strip.recording) return
+        strip.notice(null)
+        openMenu()
+        if (menu.visibility == VISIBLE) menu.askResult(result)
+    }
     fun openAccents(accents: List<String>, from: View) {
         openMenu(); if (menu.visibility != VISIBLE) return
         heldAt = IntArray(2).also(from::getLocationInWindow).let { intArrayOf(it[0] + from.width / 2, it[1] + from.height / 2) }
@@ -115,6 +121,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     fun closeMenu(configure: Boolean = true) {
         if (menu.visibility != VISIBLE) return
         menu.askClosed()
+        ime.askRunner.cancel()
         menu.visibility = GONE; keys.visibility = VISIBLE
         strip.choosing = false; strip.menuClosed(); keys.refreshSpace()
         if (configure) ime.engine.configureTyping(keepWord = true)
