@@ -1,7 +1,5 @@
 package ly.anoma.hex.keyboard
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -90,11 +88,6 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
                 // Settings › Ask, once an endpoint and a model are set: the sparkle uses them directly.
                 if (ime.ask.ready) row(s(R.string.settings_ask), s(R.string.keyboard_menu_arrow)) { askSettingsPage(direct = false) }
-                // The context chosen here is what the next sparkle tap sends.
-                if (ime.ask.ready && ScreenReader.enabled(context)) {
-                    val mode = ime.ask.screenMode
-                    row(context.getString(R.string.ask_screen_mode, s(mode.label)), "") { ime.ask.cycleScreenMode(); show(Page.Home) }
-                }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
                 if (prefs.translation && prefs.translatable)
@@ -143,25 +136,19 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     }
 
     /** Settings for the next Ask: the input context and whether an empty field uses the saved prompt. */
+    /** The Hex menu's Ask page: context on the right, and a link to the full settings. */
     private fun askSettings() {
-        if (!ScreenReader.enabled(context)) {
-            row(s(R.string.ask_screen_needs_permission), "") {
-                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        } else {
-            val mode = ime.ask.screenMode
-            row(context.getString(R.string.ask_screen_mode, s(mode.label)), "") {
-                ime.ask.cycleScreenMode(); show(Page.Ask)
-            }
-        }
-        row(s(R.string.ask_empty_suggest), onOff(ime.ask.emptySuggests)) {
-            ime.ask.emptySuggests = !ime.ask.emptySuggests; show(Page.Ask)
+        val granted = ScreenReader.enabled(context)
+        val mode = ime.ask.screenMode
+        row(s(R.string.ask_mode_title), s(if (granted) mode.label else R.string.ask_permission_off)) {
+            if (granted) { ime.ask.cycleScreenMode(); show(Page.Ask) }
+            else context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         row(s(R.string.ask_settings), s(R.string.keyboard_menu_arrow)) { close(); ime.openAskSettings() }
     }
 
-    /** Several parts mean reply options; one part means an answer to insert or copy. */
+    /** Several parts mean reply options; one part means an answer. Every row does what its right-hand label says. */
     private fun askResultPage() {
         val items = result?.items.orEmpty()
         if (changed) header(s(R.string.ask_changed))
@@ -169,7 +156,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             header(s(R.string.ask_options_title))
             items.forEach { item ->
                 val text = item.text ?: return@forEach
-                row(text, "") {
+                row(text, s(R.string.ask_replace)) {
                     if (ime.replaceAskText(text, ime.askRunner.prompt, ime.askRunner.wasSelection)) close()
                     else { changed = true; show(Page.Reply) }
                 }
@@ -177,19 +164,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         } else {
             header(s(R.string.ask_answer_title))
             val text = items.firstOrNull()?.text.orEmpty()
-            body.addView(TextView(context).apply {
-                this.text = text
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
-                setTextColor(context.getColor(R.color.ink)); setPadding(dp(16), dp(10), dp(16), dp(14))
-                setTextIsSelectable(true)
-            }, LinearLayout.LayoutParams(-1, -2))
-            row(s(R.string.ask_insert), "") { if (ime.insertAskText(text)) close() }
-            row(s(R.string.ask_copy), "") {
-                context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.app_name), text))
-                close()
-            }
-            row(s(R.string.ask_dismiss), "") { close() }
+            row(text, s(R.string.ask_insert)) { if (ime.insertAskText(text)) close() }
         }
     }
 

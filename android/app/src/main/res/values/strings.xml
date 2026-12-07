@@ -140,7 +140,6 @@
     <string name="ask_mode_off">Off</string>
     <string name="ask_mode_text">Text</string>
     <string name="ask_mode_picture">Picture</string>
-    <string name="ask_screen_mode">Screen context: %1$s</string>
     <string name="ask_picture_size">Picture size</string>
     <string name="ask_picture_size_detail">The screenshot’s longest edge, in pixels: Low 640, Medium 1,024, High 1,600. Smaller sends less; larger shows more detail.</string>
     <string name="ask_size_low">Low</string>
@@ -148,7 +147,7 @@
     <string name="ask_size_high">High</string>
     <string name="ask_empty_title">When the field is empty</string>
     <string name="ask_empty_suggest">Suggest a reply from the screen</string>
-    <string name="ask_empty_suggest_detail">With Text or Picture on, an empty field asks for a reply to what is on screen.</string>
+    <string name="ask_empty_suggest_detail">When the field is empty, Hex sends the prompt below as your instruction.</string>
     <string name="ask_empty_prompt">Empty field prompt</string>
     <string name="ask_empty_prompt_hint">Write a reply to this conversation.</string>
     <string name="ask_empty_suggests">With an empty field, Hex uses the prompt below.</string>
@@ -166,12 +165,9 @@
     <string name="ask_options_title">Reply options — tap one to replace your text</string>
     <string name="ask_answer_title">Answer</string>
     <string name="ask_insert">Insert</string>
-    <string name="ask_copy">Copy</string>
-    <string name="ask_dismiss">Dismiss</string>
     <string name="ask_sent_text">Only what you typed is sent.</string>
     <string name="ask_sent_screen">Text from this app is sent too.</string>
     <string name="ask_sent_picture">A picture of this app is sent.</string>
-    <string name="ask_screen_needs_permission">Turn on Allow screen reading in Android in Settings › Ask, or only what you typed is sent.</string>
     <string name="ask_replies_hint">The reply is ready.</string>
     <string name="ask_changed">The text changed while Hex was asking. Nothing was replaced.</string>
     <string name="ask_try_again">Try again</string>
