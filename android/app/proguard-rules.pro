@@ -10,8 +10,9 @@
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int) return false;
     public static int v(...);
-    # The throwaway test build keeps d/w so adb logcat can explain dictation failures.
+    public static int d(...);
     public static int i(...);
+    public static int w(...);
     public static int e(...);
     public static int wtf(...);
     public static int println(...);
