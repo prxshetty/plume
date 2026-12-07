@@ -283,7 +283,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val EMOJI_SEARCH = "emojiSearch"
         const val KEYBOARD_TOOLS = "keyboardTools"
         internal const val STRIP_TOOL_PREFIX = "stripTool_"
-        internal val STRIP_TOOLS = listOf("emoji", "paste", "clipboard", "settings", "undo")
+        internal val STRIP_TOOLS = listOf("emoji", "paste", "clipboard", "undo")
         const val TOOLS_BETWEEN_WORDS = "toolsBetweenWords"
         const val SMART_QUOTES = "smartQuotes"
         const val SWIPE_DELETE_LETTERS = "swipeDeleteLetters"

@@ -17,15 +17,15 @@ class KeyboardToolsTest {
     }
 
     @Test fun theStripShowsAllFourWithAClipAndAnAutocorrection() {
-        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo), tools())
+        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Undo), tools())
     }
 
     @Test fun emojiAndSettingsShowWithoutAClipOrUndo() {
-        assertEquals(listOf(StripTool.Emoji, StripTool.Settings), tools(hasClip = false, canUndo = false))
+        assertEquals(listOf(StripTool.Emoji), tools(hasClip = false, canUndo = false))
     }
 
     @Test fun emojiNeedsTheLettersPage() {
-        assertEquals(listOf(StripTool.Paste, StripTool.Settings, StripTool.Undo), tools(emoji = false))
+        assertEquals(listOf(StripTool.Paste, StripTool.Undo), tools(emoji = false))
     }
 
     @Test fun pasteNeedsAClip() {
@@ -40,7 +40,7 @@ class KeyboardToolsTest {
 
     @Test fun askShowsOnlyWhenAnEndpointAndModelAreSet() {
         assertTrue(StripTool.Ask !in tools(ask = false))
-        assertEquals(listOf(StripTool.Emoji, StripTool.Ask, StripTool.Paste, StripTool.Settings, StripTool.Undo),
+        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Undo, StripTool.Ask),
             tools(ask = true))
     }
 
@@ -110,7 +110,7 @@ class KeyboardToolsTest {
     }
 
     @Test fun clipboardShowsAfterPasteWithClipboardHistoryOn() {
-        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Clipboard, StripTool.Settings, StripTool.Undo),
+        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Clipboard, StripTool.Undo),
             tools(history = true))
         assertTrue(StripTool.Clipboard !in tools(history = false))
         assertEquals(emptyList<StripTool>(), tools(history = true, secure = true))

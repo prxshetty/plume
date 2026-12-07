@@ -13,6 +13,7 @@ internal fun askFailure(context: Context, reason: String): String = context.getS
     reason == "bad-answer" -> R.string.ask_failed_bad_answer
     reason == "no-field" -> R.string.ask_failed_no_field
     reason == "empty-field" -> R.string.ask_failed_empty_field
+    reason == "needs-context" -> R.string.ask_failed_needs_context
     reason == "picture" -> R.string.ask_failed_picture
     reason == "changed" -> R.string.ask_changed
     reason == "secure" -> R.string.ask_failed_secure

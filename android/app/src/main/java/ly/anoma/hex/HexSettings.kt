@@ -668,8 +668,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     }
                                 }
                                 Rule()
-                                tool("settings", R.string.strip_tool_settings, R.string.strip_tool_settings_detail)
-                                Rule()
                                 tool("undo", R.string.strip_tool_undo, R.string.strip_tool_undo_detail)
                                 Rule()
                                 Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
@@ -856,7 +854,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 askEmpty, noteLines = Int.MAX_VALUE) { on -> askEmpty = on; askPrefs.emptySuggests = on }
                             Rule()
                             Field(stringResource(R.string.ask_empty_prompt), askEmptyPrompt,
-                                stringResource(R.string.ask_empty_prompt_hint), enabled = askEmpty) {
+                                stringResource(R.string.ask_empty_prompt_hint), enabled = askEmpty, multiline = true) {
                                 askEmptyPrompt = it; askPrefs.emptyPrompt = it
                             }
                         }
@@ -1113,16 +1111,17 @@ private fun reflow(lines: List<String>) = buildString {
 
 /** Settings › Ask's text rows: a title, then the value over a rule, with its hint while empty. */
 @Composable private fun Field(title: String, value: String, hint: String, password: Boolean = false,
-                              enabled: Boolean = true, change: (String) -> Unit) {
+                              enabled: Boolean = true, multiline: Boolean = false, change: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Label(title, weight = FontWeight.Medium, muted = !enabled)
-        BasicTextField(value = value, onValueChange = change, singleLine = true, enabled = enabled,
+        BasicTextField(value = value, onValueChange = change, singleLine = !multiline,
+            maxLines = if (multiline) 4 else 1, enabled = enabled,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             textStyle = TextStyle(fontFamily = inter, fontSize = 15.sp,
                 color = colorResource(if (enabled) R.color.ink else R.color.quiet)),
             cursorBrush = SolidColor(if (enabled) colorResource(R.color.ink) else Color.Transparent),
             keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
-                imeAction = ImeAction.Next),
+                imeAction = if (multiline) ImeAction.Default else ImeAction.Next),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             decorationBox = { inner ->
                 Column {

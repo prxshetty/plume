@@ -30,8 +30,10 @@ internal class AskRunner(private val context: Context) {
         prompt = if (wasSelection) selected!! else before
         val mode = if (ScreenReader.enabled(context)) ime.ask.screenMode else AskScreenMode.Off
         val typed = prompt.trim()
-        if (typed.isEmpty() && !ime.ask.emptySuggests) {
-            onDone(AskOutcome.Failed("empty-field")); return
+        if (typed.isEmpty()) {
+            // Without text to work from, Ask needs the screen to say what to reply to.
+            if (mode == AskScreenMode.Off) { onDone(AskOutcome.Failed("needs-context")); return }
+            if (!ime.ask.emptySuggests) { onDone(AskOutcome.Failed("empty-field")); return }
         }
         val words = typed.ifEmpty { ime.ask.emptyPrompt.trim().ifEmpty { AskPrompt.DEFAULT_PROMPT } }
         live = true
