@@ -160,11 +160,9 @@
     <string name="ask_sending">Asking…</string>
     <string name="ask_reading">Reading the screen…</string>
     <string name="ask_picture_busy">Taking a picture…</string>
-    <string name="ask_replace">Replace</string>
     <string name="ask_result_title">Reply</string>
     <string name="ask_options_title">Reply options — tap one to replace your text</string>
     <string name="ask_answer_title">Answer</string>
-    <string name="ask_insert">Insert</string>
     <string name="ask_sent_text">Only what you typed is sent.</string>
     <string name="ask_sent_screen">Text from this app is sent too.</string>
     <string name="ask_sent_picture">A picture of this app is sent.</string>

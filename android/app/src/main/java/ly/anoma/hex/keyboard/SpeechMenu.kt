@@ -2,6 +2,7 @@ package ly.anoma.hex.keyboard
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.provider.Settings
 import android.util.TypedValue
@@ -156,7 +157,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             header(s(R.string.ask_options_title))
             items.forEach { item ->
                 val text = item.text ?: return@forEach
-                row(text, s(R.string.ask_replace)) {
+                resultCard(text) {
                     if (ime.replaceAskText(text, ime.askRunner.prompt, ime.askRunner.wasSelection)) close()
                     else { changed = true; show(Page.Reply) }
                 }
@@ -164,9 +165,46 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         } else {
             header(s(R.string.ask_answer_title))
             val text = items.firstOrNull()?.text.orEmpty()
-            row(text, s(R.string.ask_insert)) { if (ime.insertAskText(text)) close() }
+            resultCard(text) { if (ime.insertAskText(text)) close() }
         }
-        row(s(R.string.ask_regenerate), "") { close(); ime.askNow() }
+        regenerateRow()
+    }
+
+    /** A key-coloured card for a result: the whole card is the action, with a key press's click and haptic. */
+    private fun resultCard(text: String, action: () -> Unit) {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(56)
+            isFocusable = true
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density
+                setColor(context.getColor(R.color.key))
+            }
+            setOnClickListener { tap(context, ime.feedback.haptics, Tap.Press); action() }
+        }
+        card.addView(TextView(context).apply {
+            this.text = text
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
+            setTextColor(context.getColor(R.color.ink)); setLineSpacing(0f, 1.1f)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    }
+
+    /** Holding or tapping Regenerate asks again with the same field and context. */
+    private fun regenerateRow() {
+        fun regenerate() {
+            tap(context, ime.feedback.haptics, Tap.Press)
+            close(); ime.askNow()
+        }
+        body.addView(TextView(context).apply {
+            text = s(R.string.ask_regenerate); gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); useInter(500); includeFontPadding = false
+            setTextColor(context.getColor(R.color.ink)); minHeight = dp(44); isFocusable = true
+            setOnClickListener { regenerate() }
+            setOnLongClickListener { regenerate(); true }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     }
 
     /** An image result uses Android's content-commit route where the editor accepts it. */

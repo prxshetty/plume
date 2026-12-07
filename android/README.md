@@ -22,7 +22,7 @@ One request, with no `n`, asks the model for **three distinct message options se
 
 With an empty field, Ask needs **Screen context** on: it then sends the prompt you wrote in **Empty field prompt** (a multiline box, default "Write a reply to this conversation"). With context Off, the sparkle says "Type something, or turn on Screen context." Turn the empty-field switch off in Settings to grey out the prompt. Privacy for Ask lives in Settings › Privacy, beside the other features.
 
-The sparkle sits at the right end of the strip's tools, just before the Hex menu key, whether suggestions are showing or not. Keyboard settings is no longer a strip tool; it stays in the Hex menu and the app. A finished result has **Regenerate** for a different attempt.
+The sparkle sits at the right end of the strip's tools, just before the Hex menu key, whether suggestions are showing or not. Keyboard settings is no longer a strip tool; it stays in the Hex menu and the app. A finished result has **Regenerate** for a different attempt; replies are shown as key-coloured cards that are tapped to apply, with the keyboard's press haptic. When the Hex key is moved to the left, the sparkle moves to its other side, staying next to it.
 
 Reaction images are groundwork only: a private `reactions` folder with filename tags, a local index, and Android's `commitContent` route with a clipboard fallback. No image UI is shipped, and no memes or film stills are bundled.
 

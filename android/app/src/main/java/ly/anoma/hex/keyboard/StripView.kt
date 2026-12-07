@@ -292,6 +292,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             side + hexWidth + cancelWidth - (cancelWidth - pill) / 2 + dp(6), side + px(KeyboardMetrics.GAP / 2))
         cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side + hexWidth, 0)
         hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
+        // Ask always sits next to the Hex key: to its right when the key is left, to its left when the key is right.
+        toolsRow.removeView(toolAsk)
+        toolsRow.addView(toolAsk, if (left) 0 else toolsRow.childCount)
+        idleRow.removeView(toolsRow)
+        idleRow.addView(toolsRow, if (left) 0 else 5)
     }
 
     private fun hexTouch(v: View, e: MotionEvent): Boolean {
