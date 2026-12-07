@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,12 +44,21 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import java.util.Locale
+import ly.anoma.hex.ask.AskPreferences
+import ly.anoma.hex.ask.ScreenReader
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -73,6 +83,7 @@ private enum class Page(val title: Int) {
     Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard),
     Appearance(R.string.settings_appearance), Tools(R.string.settings_tools), Emoji(R.string.settings_emoji),
     Privacy(R.string.settings_privacy),
+    Ask(R.string.settings_ask),
     Labs(R.string.settings_labs),
     Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
     Styles(R.string.settings_style), SpeechModel(R.string.model_title),
@@ -139,6 +150,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var page by rememberSaveable {
         mutableStateOf(when (startPage) {
             MainActivity.PAGE_KEYBOARD -> Page.Keyboard
+            MainActivity.PAGE_ASK -> Page.Ask
             MainActivity.PAGE_DIAGNOSTICS -> if (BuildConfig.DIAGNOSTICS) Page.Diagnostics else Page.Home
             else -> Page.Home
         })
@@ -154,6 +166,21 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
         val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
         stores.forEach { it.registerOnSharedPreferenceChangeListener(changed) }
         onDispose { stores.forEach { it.unregisterOnSharedPreferenceChangeListener(changed) } }
+    }
+    // Settings › Ask: the endpoint is the person's, so it is written as they type, not on a Save they may miss.
+    val askPrefs = remember(context) { AskPreferences(context) }
+    var askEndpoint by remember { mutableStateOf(askPrefs.endpoint) }
+    var askModel by remember { mutableStateOf(askPrefs.model) }
+    var askKeyDraft by remember { mutableStateOf(askPrefs.apiKey) }
+    var askReadScreen by remember { mutableStateOf(askPrefs.readScreen) }
+    var screenGranted by remember { mutableStateOf(ScreenReader.enabled(context)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) screenGranted = ScreenReader.enabled(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     val automatic = remember(revision, LocalConfiguration.current) { speech.spoken }
     // What Automatic dictates in: one language, or with Labs › Automatic listens for the language those it chooses among.
@@ -256,6 +283,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val toolsBetweenWords = remember(revision) { typing.toolsBetweenWords }
     val clipboardHistory = remember(revision) { typing.clipboardHistory }
     val offerCopied = remember(revision) { typing.offerCopied }
+    val askTool = remember(revision) { typing.stripTool("ask") }
     val smartQuotes = remember(revision) { typing.smartQuotes }
     val swipeDeleteLetters = remember(revision) { typing.swipeDeleteLetters }
     val spaceHoldCursor = remember(revision) { typing.spaceHoldCursor }
@@ -420,7 +448,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Updates.HomeCard()
                         Card {
                             listOf(Page.Dictation, Page.Keyboard, Page.Appearance, Page.Tools,
-                                Page.Privacy).forEachIndexed { i, dest ->
+                                Page.Ask, Page.Privacy).forEachIndexed { i, dest ->
                                 if (i != 0) Rule()
                                 Entry(stringResource(dest.title), action = { open(dest) })
                             }
@@ -768,6 +796,45 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                     }
+                    Page.Ask -> {
+                        val configured = askEndpoint.isNotBlank() && askModel.isNotBlank()
+                        Label(stringResource(R.string.ask_intro), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Toggle(stringResource(R.string.ask_strip), stringResource(R.string.ask_strip_detail), askTool) { on ->
+                                typing.setStripTool("ask", on)
+                                typing.keyboardTools = typing.anyStripTool()
+                            }
+                        }
+                        if (!configured) Label(stringResource(R.string.ask_needs_setup), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Field(stringResource(R.string.ask_endpoint), askEndpoint, stringResource(R.string.ask_endpoint_hint)) {
+                                askEndpoint = it; askPrefs.endpoint = it
+                            }
+                            Rule()
+                            Field(stringResource(R.string.ask_model), askModel, stringResource(R.string.ask_model_hint)) {
+                                askModel = it; askPrefs.model = it
+                            }
+                            Rule()
+                            Field(stringResource(R.string.ask_key), askKeyDraft, stringResource(R.string.ask_key_hint), password = true) {
+                                askKeyDraft = it; askPrefs.apiKey = it
+                            }
+                        }
+                        Label(stringResource(R.string.ask_screen), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Toggle(stringResource(R.string.ask_read_screen), stringResource(R.string.ask_read_screen_detail),
+                                askReadScreen, noteLines = Int.MAX_VALUE) { on -> askReadScreen = on; askPrefs.readScreen = on }
+                            Rule()
+                            Entry(stringResource(R.string.ask_android_permission), stringResource(R.string.ask_android_permission_detail),
+                                value = stringResource(if (screenGranted) R.string.ask_permission_on else R.string.ask_permission_off),
+                                action = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+                        }
+                        Label(stringResource(R.string.ask_privacy), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Label(stringResource(R.string.ask_privacy_detail), size = 14, lines = Int.MAX_VALUE,
+                                mod = Modifier.padding(16.dp))
+                        }
+                        Spacer(Modifier.height(72.dp))
+                    }
                     Page.Feedback -> FeedbackForm(done = { open(Page.Home) })
                     Page.Diagnostics -> if (BuildConfig.DIAGNOSTICS) DiagnosticsPage()
                     Page.Replacements -> WordReplacementsPage(speech, words, revision)
@@ -1014,6 +1081,30 @@ private fun reflow(lines: List<String>) = buildString {
             .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
             Spacer(Modifier.size(17.dp).background(colorResource(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
         }
+    }
+}
+
+/** Settings › Ask's text rows: a title, then the value over a rule, with its hint while empty. */
+@Composable private fun Field(title: String, value: String, hint: String, password: Boolean = false,
+                              change: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Label(title, weight = FontWeight.Medium)
+        BasicTextField(value = value, onValueChange = change, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            textStyle = TextStyle(fontFamily = inter, fontSize = 15.sp, color = colorResource(R.color.ink)),
+            cursorBrush = SolidColor(colorResource(R.color.ink)),
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
+                imeAction = ImeAction.Next),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            decorationBox = { inner ->
+                Column {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 22.dp)) {
+                        if (value.isEmpty()) Label(hint, muted = true, size = 14)
+                        inner()
+                    }
+                    Spacer(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(colorResource(R.color.rule)))
+                }
+            })
     }
 }
 

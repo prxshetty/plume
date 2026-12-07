@@ -1,0 +1,138 @@
+package ly.anoma.hex.ask
+
+import android.os.Handler
+import android.os.Looper
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What one request came to. [reason] is a stable code the page turns into words. */
+internal sealed interface AskOutcome {
+    data class Reply(val text: String) : AskOutcome
+    data class Failed(val reason: String, val detail: String? = null) : AskOutcome
+    data object Cancelled : AskOutcome
+}
+
+/** One OpenAI-compatible chat completion, off the main thread, cancellable, and never logged. A person can
+ * have at most one in flight; a second send waits for the first to finish or be cancelled. */
+internal class AskClient {
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var connection: HttpURLConnection? = null
+    @Volatile private var cancelled = false
+    private var thread: Thread? = null
+
+    private companion object {
+        /** Plain HTTP is for a model on this phone (or the emulator's host), never the network. */
+        val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]", "10.0.2.2")
+    }
+
+    /** Starts [messages] and calls [onDone] on the main thread unless [cancel] came first. */
+    fun send(preferences: AskPreferences, messages: List<AskMessage>, onDone: (AskOutcome) -> Unit): Boolean {
+        if (thread?.isAlive == true) return false
+        cancelled = false
+        val url = runCatching { URL(preferences.chatUrl) }.getOrNull()
+        if (url == null) {
+            main.post { if (!cancelled) onDone(AskOutcome.Failed("bad-url")) }
+            return true
+        }
+        if (url.protocol == "http" && url.host !in LOCAL_HOSTS) {
+            main.post { if (!cancelled) onDone(AskOutcome.Failed("cleartext")) }
+            return true
+        }
+        val key = preferences.apiKey
+        val model = preferences.model
+        val body = requestBody(model, messages)
+        thread = Thread({
+            val outcome = try {
+                post(url, key, body)
+            } catch (e: IOException) {
+                if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("unreachable")
+            } catch (e: Exception) {
+                if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("bad-answer")
+            }
+            if (!cancelled) main.post { if (!cancelled) onDone(outcome) }
+        }, "Hex ask").apply { isDaemon = true; start() }
+        return true
+    }
+
+    fun cancel() {
+        cancelled = true
+        connection?.disconnect()
+        connection = null
+    }
+
+    private fun post(url: URL, key: String, body: ByteArray): AskOutcome {
+        val connection = url.openConnection() as HttpURLConnection
+        this.connection = connection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 60_000
+            connection.doOutput = true
+            connection.useCaches = false
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
+            if (key.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $key")
+            connection.setFixedLengthStreamingMode(body.size)
+            connection.outputStream.use { it.write(body) }
+            val status = connection.responseCode
+            val stream = if (status >= 400) connection.errorStream else connection.inputStream
+            val answer = stream?.use { readCapped(it, 1 shl 20) }.orEmpty()
+            return when {
+                status == 401 || status == 403 -> AskOutcome.Failed("unauthorized", serverError(answer))
+                status == 404 -> AskOutcome.Failed("not-found", serverError(answer))
+                status == 429 -> AskOutcome.Failed("rate", serverError(answer))
+                status >= 400 -> AskOutcome.Failed("http-$status", serverError(answer))
+                else -> replyText(answer)?.let { AskOutcome.Reply(it) } ?: AskOutcome.Failed("empty")
+            }
+        } finally {
+            this.connection = null
+            connection.disconnect()
+        }
+    }
+
+    private fun requestBody(model: String, messages: List<AskMessage>): ByteArray {
+        val list = JSONArray()
+        for (message in messages) {
+            list.put(JSONObject().put("role", message.role).put("content", message.content))
+        }
+        return JSONObject().put("model", model).put("messages", list).put("stream", false)
+            .toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun readCapped(stream: java.io.InputStream, max: Int): String {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (out.size() < max) {
+            val read = stream.read(buffer, 0, minOf(buffer.size, max - out.size()))
+            if (read <= 0) break
+            out.write(buffer, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+}
+
+/** The reply from a chat completion body, or null when it has none. Text parts are joined when a provider
+ * sends content as an array. */
+internal fun replyText(body: String): String? = runCatching {
+    val choices = JSONObject(body).optJSONArray("choices") ?: return null
+    val message = choices.optJSONObject(0)?.optJSONObject("message") ?: return null
+    when (val content = message.opt("content")) {
+        is String -> content
+        is JSONArray -> buildString {
+            for (index in 0 until content.length()) {
+                content.optJSONObject(index)?.optString("text")?.takeIf { it.isNotEmpty() }?.let(::append)
+            }
+        }
+        else -> null
+    }?.trim()?.takeIf { it.isNotEmpty() }
+}.getOrNull()
+
+/** The endpoint's own error text, for the person; capped and never stored. */
+internal fun serverError(body: String): String? = runCatching {
+    JSONObject(body).optJSONObject("error")?.optString("message")?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
+}.getOrNull()

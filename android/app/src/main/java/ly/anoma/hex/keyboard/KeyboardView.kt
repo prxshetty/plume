@@ -103,6 +103,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     fun openLanguageMenu() { openMenu(); menu.language() }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */
     fun openClipboard() { openMenu(); if (menu.visibility == VISIBLE) menu.clipboardPage(direct = true) }
+    /** The strip's Ask tool: the menu's Ask page, which going back closes. */
+    fun openAsk() { openMenu(); if (menu.visibility == VISIBLE) menu.askPage(direct = true) }
     fun openAccents(accents: List<String>, from: View) {
         openMenu(); if (menu.visibility != VISIBLE) return
         heldAt = IntArray(2).also(from::getLocationInWindow).let { intArrayOf(it[0] + from.width / 2, it[1] + from.height / 2) }
@@ -112,6 +114,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     /** [configure] false: the caller sets typing up next (a new field), so the keys are drawn once. */
     fun closeMenu(configure: Boolean = true) {
         if (menu.visibility != VISIBLE) return
+        menu.askClosed()
         menu.visibility = GONE; keys.visibility = VISIBLE
         strip.choosing = false; strip.menuClosed(); keys.refreshSpace()
         if (configure) ime.engine.configureTyping(keepWord = true)

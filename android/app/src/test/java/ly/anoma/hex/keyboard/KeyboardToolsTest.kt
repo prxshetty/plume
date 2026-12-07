@@ -7,9 +7,10 @@ import org.junit.Test
 
 class KeyboardToolsTest {
     private fun tools(enabled: Boolean = true, secure: Boolean = false, busy: Boolean = false,
-                      emoji: Boolean = true, hasClip: Boolean = true, canUndo: Boolean = true, history: Boolean = false) =
+                      emoji: Boolean = true, hasClip: Boolean = true, canUndo: Boolean = true, history: Boolean = false,
+                      ask: Boolean = false) =
         KeyboardTools.tools(enabled = enabled, busy = busy, secure = { secure }, emoji = { emoji },
-            canUndo = { canUndo }, clipboard = { hasClip }, history = { history })
+            canUndo = { canUndo }, clipboard = { hasClip }, history = { history }, ask = { ask })
 
     @Test fun withTheLabOffThereAreNoTools() {
         assertEquals(emptyList<StripTool>(), tools(enabled = false))
@@ -37,6 +38,17 @@ class KeyboardToolsTest {
         assertTrue(StripTool.Undo in tools(canUndo = true))
     }
 
+    @Test fun askShowsOnlyWhenAnEndpointAndModelAreSet() {
+        assertTrue(StripTool.Ask !in tools(ask = false))
+        assertEquals(listOf(StripTool.Emoji, StripTool.Ask, StripTool.Paste, StripTool.Settings, StripTool.Undo),
+            tools(ask = true))
+    }
+
+    @Test fun askNeverShowsWithoutTheLabOrInAPasswordField() {
+        assertTrue(StripTool.Ask !in tools(enabled = false, ask = true))
+        assertTrue(StripTool.Ask !in tools(secure = true, ask = true))
+    }
+
     @Test fun nothingShowsInAPasswordField() {
         assertEquals(emptyList<StripTool>(), tools(secure = true))
     }
@@ -52,18 +64,19 @@ class KeyboardToolsTest {
         val clipboard = { asked++; true }
         val canUndo = { asked++; true }
         val history = { asked++; true }
+        val ask = { asked++; true }
         KeyboardTools.tools(enabled = false, busy = false, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
-            history = history)
+            history = history, ask = ask)
         KeyboardTools.tools(enabled = true, busy = true, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
-            history = history)
+            history = history, ask = ask)
         assertEquals(0, asked)
         // A password field needs only the field, not its page, the clipboard or the editor.
         KeyboardTools.tools(enabled = true, busy = false, secure = { asked++; true }, emoji = emoji, canUndo = canUndo,
-            clipboard = clipboard, history = history)
+            clipboard = clipboard, history = history, ask = ask)
         assertEquals(1, asked)
         KeyboardTools.tools(enabled = true, busy = false, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
-            history = history)
-        assertEquals(6, asked)
+            history = history, ask = ask)
+        assertEquals(7, asked)
     }
 
     @Test fun anEmptyFieldKeepsItsLineForTheTools() {

@@ -60,6 +60,7 @@ The fork keeps its edits small so `git subtree` can still merge upstream work:
 - Release builds use the app ID suffix `.mine` and the name **Hex Mine**; debug builds use `.mine.debug`.
 - `hexVersionCode` and `hexVersionName` Gradle properties may override the version.
 - The upstream feedback key is removed, so these builds have no **Send feedback** button.
+- **Settings › Ask** (off by default) drafts a reply from the app in front's visible text through an OpenAI-compatible endpoint you choose. Nothing is sent until you approve the preview, and Android's accessibility permission is optional and separate.
 
 ## Sync with upstream
 
