@@ -9,15 +9,17 @@ import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val ASK_CANDIDATES = 3
+
 /** What one request came to. [reason] is a stable code the page turns into words. */
 internal sealed interface AskOutcome {
-    data class Replies(val texts: List<String>) : AskOutcome
+    data class Replies(val texts: List<String>, val note: String? = null) : AskOutcome
     data class Failed(val reason: String, val detail: String? = null) : AskOutcome
     data object Cancelled : AskOutcome
 }
 
-/** One OpenAI-compatible chat completion, off the main thread, cancellable, and never logged. A person can
- * have at most one in flight; a second send waits for the first to finish or be cancelled. */
+/** OpenAI-compatible chat completions, off the main thread, cancellable, and never logged. A person can
+ * have at most one Ask in flight. Many endpoints cap `n` at one, so alternatives come from separate turns. */
 internal class AskClient {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var connection: HttpURLConnection? = null
@@ -29,9 +31,10 @@ internal class AskClient {
         val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]", "10.0.2.2")
     }
 
-    /** Asks for up to [n] candidates in one request; a provider that ignores n returns one. */
-    fun send(preferences: AskPreferences, messages: List<AskMessage>, useVision: Boolean,
-             n: Int = 3, onDone: (AskOutcome) -> Unit): Boolean {
+    /** Up to [count] turns, each carrying the earlier replies in the conversation. [onProgress] gets the number
+     * of turns answered and the total; [onDone] gets the collected alternatives, or the first hard failure. */
+    fun send(preferences: AskPreferences, messages: List<AskMessage>, useVision: Boolean, count: Int = ASK_CANDIDATES,
+             onProgress: (Int, Int) -> Unit = { _, _ -> }, onDone: (AskOutcome) -> Unit): Boolean {
         if (thread?.isAlive == true) return false
         cancelled = false
         val url = runCatching { URL(preferences.chatUrl) }.getOrNull()
@@ -45,16 +48,38 @@ internal class AskClient {
         }
         val key = preferences.apiKey
         val model = if (useVision && preferences.visionModel.isNotBlank()) preferences.visionModel else preferences.model
-        val body = requestBody(model, messages, n)
         thread = Thread({
-            val outcome = try {
-                post(url, key, body)
-            } catch (e: IOException) {
-                if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("unreachable")
-            } catch (e: Exception) {
-                if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("bad-answer")
+            val replies = ArrayList<String>()
+            var failure: AskOutcome.Failed? = null
+            var answered = 0
+            for (index in 0 until count) {
+                if (cancelled) break
+                val turn = if (index == 0) messages else askFollowUp(messages, replies)
+                val outcome = try {
+                    post(url, key, requestBody(model, turn))
+                } catch (e: IOException) {
+                    if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("unreachable")
+                } catch (e: Exception) {
+                    if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("bad-answer")
+                }
+                when (outcome) {
+                    is AskOutcome.Replies -> {
+                        answered++
+                        outcome.texts.forEach { if (it !in replies) replies.add(it) }
+                        main.post { if (!cancelled) onProgress(answered, count) }
+                        if (replies.size >= count) break
+                    }
+                    is AskOutcome.Failed -> { failure = outcome; break }
+                    AskOutcome.Cancelled -> break
+                }
             }
-            if (!cancelled) main.post { if (!cancelled) onDone(outcome) }
+            // A later turn may fail after we already have an alternative: keep what the person can use.
+            val result = when {
+                cancelled -> AskOutcome.Cancelled
+                replies.isNotEmpty() -> AskOutcome.Replies(replies, if (failure != null) "partial" else null)
+                else -> failure ?: AskOutcome.Failed("empty")
+            }
+            if (!cancelled) main.post { if (!cancelled) onDone(result) }
         }, "Hex ask").apply { isDaemon = true; start() }
         return true
     }
@@ -97,12 +122,13 @@ internal class AskClient {
         }
     }
 
-    private fun requestBody(model: String, messages: List<AskMessage>, n: Int): ByteArray {
+    private fun requestBody(model: String, messages: List<AskMessage>): ByteArray {
         val list = JSONArray()
         for (message in messages) {
             list.put(JSONObject().put("role", message.role).put("content", content(message.content)))
         }
-        return JSONObject().put("model", model).put("messages", list).put("n", n).put("stream", false)
+        // No n: many OpenAI-compatible endpoints reject anything above one.
+        return JSONObject().put("model", model).put("messages", list).put("stream", false)
             .toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -128,6 +154,14 @@ internal class AskClient {
         }
         return out.toString(Charsets.UTF_8.name())
     }
+}
+
+/** The next turn for an alternative: the same request, the replies already given, and a nudge to differ. */
+internal fun askFollowUp(messages: List<AskMessage>, replies: List<String>): List<AskMessage> = buildList {
+    addAll(messages)
+    replies.forEach { add(AskMessage("assistant", it)) }
+    add(AskMessage("user", "Give one clearly different alternative for the same request. " +
+        "Output only the message itself: no numbering, labels or explanation."))
 }
 
 /** The replies from a chat completion body, in the order the endpoint gave them. */

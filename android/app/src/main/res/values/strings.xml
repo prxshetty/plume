@@ -162,7 +162,7 @@
     <string name="ask_settings">Ask settings</string>
     <string name="ask_go">Ask</string>
     <string name="ask_cancel">Cancel</string>
-    <string name="ask_sending">Asking…</string>
+    <string name="ask_sending_progress">Asking… %1$d of %2$d</string>
     <string name="ask_reading">Reading the screen…</string>
     <string name="ask_picture_busy">Taking a picture…</string>
     <string name="ask_sent_text">Only what you typed is sent.</string>
@@ -172,6 +172,7 @@
     <string name="ask_replies_hint">Tap a reply to replace your text.</string>
     <string name="ask_reply_number">%1$d. %2$s</string>
     <string name="ask_changed">The text changed while Hex was asking. Nothing was replaced.</string>
+    <string name="ask_partial">One alternative was missed; here is what came back.</string>
     <string name="ask_try_again">Try again</string>
     <string name="ask_failed_unreachable">Couldn’t reach the endpoint. Check the address and the network.</string>
     <string name="ask_failed_unauthorized">The endpoint rejected the key.</string>

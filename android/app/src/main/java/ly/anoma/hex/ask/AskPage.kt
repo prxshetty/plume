@@ -25,7 +25,7 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         data object Idle : State
         data object Unconfigured : State
         data class Reading(val picture: Boolean) : State
-        data object Sending : State
+        data class Sending(val answered: Int) : State
         data class Failed(val reason: String, val detail: String?) : State
         data class Done(val texts: List<String>) : State
     }
@@ -64,7 +64,7 @@ internal class AskPage(private val context: Context, private val body: LinearLay
             State.Unconfigured -> unconfigured()
             State.Idle -> idle()
             is State.Reading -> busy(if (current.picture) s(R.string.ask_picture_busy) else s(R.string.ask_reading))
-            State.Sending -> busy(s(R.string.ask_sending))
+            is State.Sending -> busy(context.getString(R.string.ask_sending_progress, current.answered, ASK_CANDIDATES))
             is State.Failed -> failed(current)
             is State.Done -> done(current.texts)
         }
@@ -157,18 +157,23 @@ internal class AskPage(private val context: Context, private val body: LinearLay
 
     private fun send(contextData: AskContext, words: String) {
         val messages = AskPrompt.messages(words, contextData)
-        state = State.Sending
+        state = State.Sending(0)
         redraw()
-        client.send(ime.ask, messages, useVision = usedMode == AskScreenMode.Picture) { outcome ->
-            if (!open) return@send
-            state = when (outcome) {
-                is AskOutcome.Replies -> if (outcome.texts.isEmpty()) State.Failed("empty", null) else State.Done(outcome.texts)
-                is AskOutcome.Failed -> State.Failed(outcome.reason, outcome.detail)
-                AskOutcome.Cancelled -> State.Idle
-            }
-            replaceNote = null
-            redraw()
-        }
+        client.send(ime.ask, messages, useVision = usedMode == AskScreenMode.Picture,
+            onProgress = progress@{ answered, _ ->
+                if (!open) return@progress
+                state = State.Sending(answered); redraw()
+            },
+            onDone = done@{ outcome ->
+                if (!open) return@done
+                state = when (outcome) {
+                    is AskOutcome.Replies -> if (outcome.texts.isEmpty()) State.Failed("empty", null) else State.Done(outcome.texts)
+                    is AskOutcome.Failed -> State.Failed(outcome.reason, outcome.detail)
+                    AskOutcome.Cancelled -> State.Idle
+                }
+                replaceNote = if (outcome is AskOutcome.Replies && outcome.note == "partial") s(R.string.ask_partial) else null
+                redraw()
+            })
     }
 
     private fun busy(message: String) {
