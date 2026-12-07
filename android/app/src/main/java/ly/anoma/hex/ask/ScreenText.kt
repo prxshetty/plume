@@ -11,8 +11,8 @@ internal data class ScreenNode(
 )
 
 internal object ScreenText {
-    /** Enough for the messages a person can see, and small enough to stay a cheap request. */
-    const val MAX_CHARS = 6_000
+    /** Hard ceiling for a text tree: the "Max screen text" setting always sits at or below this. */
+    const val MAX_CHARS = 8_000
     /** Enough for a long conversation's visible messages, and small enough not to walk a huge page. */
     const val MAX_NODES = 1_000
 

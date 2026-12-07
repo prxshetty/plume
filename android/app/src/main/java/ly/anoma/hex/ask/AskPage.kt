@@ -13,47 +13,49 @@ import ly.anoma.hex.R
 import ly.anoma.hex.keyboard.HexKeyboard
 import ly.anoma.hex.keyboard.KeyboardMetrics
 import ly.anoma.hex.useInter
-import java.net.URL
 import kotlin.math.roundToInt
 
-/** The Hex menu's Ask page. Nothing leaves the phone until the person has seen the context and tapped Send;
- * the reply is inserted only when they tap Insert. The page reads the screen on the main thread and asks off
- * it, and keeps neither the context nor the reply after the menu closes. */
+/** The Hex menu's Ask page. The text in the app's field is the instruction; a reply replaces it only when the
+ * person taps one of the candidates. Nothing leaves the phone until they tap Ask, and nothing is kept after the
+ * menu closes. */
 internal class AskPage(private val context: Context, private val body: LinearLayout, private val ime: HexKeyboard,
                        private val redraw: () -> Unit, private val close: () -> Unit,
-                       private val openSettings: () -> Unit, private val insert: (String) -> Unit) {
+                       private val openSettings: () -> Unit, private val replace: (String, String, Boolean) -> Boolean) {
     private sealed interface State {
         data object Idle : State
-        data object Reading : State
-        data class Preview(val snapshot: ScreenSnapshot?, val shown: String) : State
+        data object Unconfigured : State
+        data class Reading(val picture: Boolean) : State
         data object Sending : State
         data class Failed(val reason: String, val detail: String?) : State
-        data class Done(val text: String) : State
-        data object Unconfigured : State
+        data class Done(val texts: List<String>) : State
     }
 
     private val client = AskClient()
     private var state: State = State.Idle
     private var open = false
-    private var messages: List<AskMessage> = emptyList()
+    /** The exact text in the field when Ask was tapped, so a reply can replace only that much. */
+    private var prompt = ""
+    private var promptWasSelection = false
+    private var usedMode = AskScreenMode.Off
+    private var replaceNote: String? = null
     private val density = context.resources.displayMetrics.density
     private fun dp(n: Float) = (density * n).roundToInt()
     private fun s(id: Int) = context.getString(id)
     private fun color(id: Int) = context.getColor(id)
 
-    /** The strip's Ask tool: a fresh page, nothing from an earlier showing. */
     fun begin() {
         client.cancel()
         open = true
+        replaceNote = null
         state = if (ime.ask.ready) State.Idle else State.Unconfigured
-        messages = emptyList()
     }
 
-    /** The menu closed or the keyboard went away: the request, if any, is dropped and its words forgotten. */
+    /** The menu closed: drop the request and its context, and leave the person's text alone. */
     fun cancel() {
         open = false
         client.cancel()
-        messages = emptyList()
+        prompt = ""
+        replaceNote = null
         state = State.Idle
     }
 
@@ -61,118 +63,118 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         when (val current = state) {
             State.Unconfigured -> unconfigured()
             State.Idle -> idle()
-            State.Reading -> busy(s(R.string.ask_reading), cancelable = false)
-            is State.Preview -> preview(current)
-            State.Sending -> busy(context.getString(R.string.ask_sending, ime.ask.host), cancelable = true)
+            is State.Reading -> busy(if (current.picture) s(R.string.ask_picture_busy) else s(R.string.ask_reading))
+            State.Sending -> busy(s(R.string.ask_sending))
             is State.Failed -> failed(current)
-            is State.Done -> done(current.text)
+            is State.Done -> done(current.texts)
         }
     }
 
-    private fun unconfigured() {
-        body.addView(label(s(R.string.ask_setup_hint), 14f, 450, R.color.quiet, Int.MAX_VALUE).apply {
-            setPadding(dp(16f), dp(18f), dp(16f), dp(8f))
+    private fun intro() {
+        body.addView(label(s(R.string.ask_intro_keyboard), 14f, 450, R.color.quiet, Int.MAX_VALUE).apply {
+            setPadding(dp(16f), dp(14f), dp(16f), dp(4f))
         }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun unconfigured() {
+        intro()
         body.addView(primary(s(R.string.ask_open_settings)) { openSettings() }, buttonParams())
     }
 
     private fun idle() {
-        val reading = ime.ask.readScreen
-        val granted = reading && ScreenReader.enabled(context)
-        val screen = when {
-            !reading -> s(R.string.ask_screen_off_note)
-            !granted -> s(R.string.ask_screen_needs_permission)
-            else -> s(R.string.ask_screen_ready)
-        }
-        body.addView(label(screen, 13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
-            setPadding(dp(16f), dp(16f), dp(16f), dp(4f))
+        intro()
+        modeRow()
+        val mode = effectiveMode()
+        val sent = s(when (mode) {
+            AskScreenMode.Off -> R.string.ask_sent_text
+            AskScreenMode.Text -> R.string.ask_sent_screen
+            AskScreenMode.Picture -> R.string.ask_sent_picture
+        })
+        body.addView(label(sent, 13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
+            setPadding(dp(16f), dp(6f), dp(16f), dp(4f))
         }, LinearLayout.LayoutParams(-1, -2))
-        if (!granted) {
-            body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
+        if (mode != AskScreenMode.Off) {
+            body.addView(label(s(if (ime.ask.emptySuggests) R.string.ask_empty_suggests else R.string.ask_empty_nothing),
+                13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
+                setPadding(dp(16f), 0, dp(16f), dp(4f))
+            }, LinearLayout.LayoutParams(-1, -2))
         }
-        body.addView(primary(s(R.string.ask_reply)) { draft() }, buttonParams())
+        body.addView(primary(s(R.string.ask_go)) { draft() }, buttonParams())
+        body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
+    }
+
+    /** If Android's grant is off, there is nothing to show for Text or Picture. */
+    private fun effectiveMode() = if (ScreenReader.enabled(context)) ime.ask.screenMode else AskScreenMode.Off
+
+    private fun modeRow() {
+        if (!ScreenReader.enabled(context)) {
+            body.addView(label(s(R.string.ask_screen_needs_permission), 13f, 500, R.color.quiet, Int.MAX_VALUE).apply {
+                setPadding(dp(16f), dp(6f), dp(16f), dp(2f))
+            }, LinearLayout.LayoutParams(-1, -2))
+            return
+        }
+        val mode = ime.ask.screenMode
+        body.addView(action(context.getString(R.string.ask_screen_mode, s(mode.label))) {
+            ime.ask.cycleScreenMode(); redraw()
+        }, actionParams().apply { topMargin = dp(6f) })
     }
 
     private fun draft() {
         if (ime.engine.secure) return
         val ic = ime.currentInputConnection
         if (ic == null) { state = State.Failed("no-field", null); redraw(); return }
-        val field = AskContext(
-            before = ic.getTextBeforeCursor(AskPrompt.MAX_BEFORE * 2, 0)?.toString().orEmpty(),
-            after = ic.getTextAfterCursor(AskPrompt.MAX_AFTER * 2, 0)?.toString().orEmpty(),
-            selected = ic.getSelectedText(0)?.toString(),
-        )
-        if (!ime.ask.readScreen) {
-            if (field.empty) { state = State.Failed("nothing", null); redraw() } else showPreview(null, field)
-            return
+        val selected = ic.getSelectedText(0)?.toString()
+        val before = ic.getTextBeforeCursor(4_000, 0)?.toString().orEmpty()
+        promptWasSelection = !selected.isNullOrBlank()
+        prompt = if (promptWasSelection) selected!! else before
+        val instruction = prompt.trim()
+        val mode = effectiveMode()
+        if (instruction.isEmpty() && (mode == AskScreenMode.Off || !ime.ask.emptySuggests)) {
+            state = State.Failed("empty-field", null); redraw(); return
         }
-        state = State.Reading
-        redraw()
-        ScreenReader.read(context) { read ->
-            if (!open) return@read
-            showPreview(read, field)
+        usedMode = mode
+        val words = instruction.ifEmpty { AskPrompt.DEFAULT_PROMPT }
+        when (mode) {
+            AskScreenMode.Text -> {
+                state = State.Reading(picture = false); redraw()
+                ScreenReader.readText(context, ime.ask.maxScreenChars) { snapshot ->
+                    if (!open) return@readText
+                    if (snapshot == null) send(AskContext(), words)
+                    else send(AskContext(screen = snapshot.text, app = snapshot.appLabel), words)
+                }
+            }
+            AskScreenMode.Picture -> {
+                state = State.Reading(picture = true); redraw()
+                ScreenReader.readPicture(context, ime.ask.pictureSize) { url ->
+                    if (!open) return@readPicture
+                    if (url == null) { state = State.Failed("picture", null); redraw() }
+                    else send(AskContext(imageDataUrl = url), words)
+                }
+            }
+            AskScreenMode.Off -> send(AskContext(), words)
         }
     }
 
-    private fun showPreview(read: ScreenSnapshot?, field: AskContext) {
-        val merged = field.copy(screen = read?.text, app = read?.appLabel)
-        if (merged.empty) { state = State.Failed("nothing", null); redraw(); return }
-        val built = AskPrompt.messages(merged)
-        messages = built
-        val shown = built.lastOrNull()?.content.orEmpty()
-        state = State.Preview(read, shown)
-        redraw()
-    }
-
-    /** Exactly what the request will carry, the destination, and Send. */
-    private fun preview(current: State.Preview) {
-        val app = current.snapshot?.appLabel
-        val title = context.getString(R.string.ask_preview_title, ime.ask.host)
-        body.addView(label(title, 14f, 500, R.color.ink, 2).apply {
-            setPadding(dp(16f), dp(14f), dp(16f), dp(4f))
-        }, LinearLayout.LayoutParams(-1, -2))
-        if (app != null) body.addView(label(context.getString(R.string.ask_screen_app, app), 13f, 450, R.color.quiet, 1)
-            .apply { setPadding(dp(16f), 0, dp(16f), dp(4f)) }, LinearLayout.LayoutParams(-1, -2))
-        if (current.snapshot == null && ime.ask.readScreen) {
-            val note = if (!ScreenReader.enabled(context)) R.string.ask_screen_unavailable else R.string.ask_screen_nothing
-            body.addView(label(s(note), 13f, 450, R.color.quiet, 2)
-                .apply { setPadding(dp(16f), 0, dp(16f), dp(4f)) }, LinearLayout.LayoutParams(-1, -2))
-        }
-        // The buttons stay above the words, so Send is reachable without scrolling through a long screen.
-        val buttons = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        buttons.addView(action(s(R.string.ask_back)) { state = State.Idle; redraw() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
-        buttons.addView(primary(s(R.string.ask_send)) { send() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
-        body.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4f) })
-        body.addView(copyBlock(current.shown), blockParams())
-        body.addView(label(context.getString(R.string.ask_preview_chars, current.shown.length), 12f, 450, R.color.quiet, 1)
-            .apply { setPadding(dp(2f), dp(6f), 0, 0) }, LinearLayout.LayoutParams(-1, -2))
-        body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
-    }
-
-    private fun send() {
-        if (ime.engine.secure) return
-        if (!ime.ask.ready) { state = State.Unconfigured; redraw(); return }
-        if (messages.isEmpty()) { draft(); return }
-        if (runCatching { URL(ime.ask.chatUrl) }.isFailure) {
-            state = State.Failed("bad-url", null); redraw(); return
-        }
+    private fun send(contextData: AskContext, words: String) {
+        val messages = AskPrompt.messages(words, contextData)
         state = State.Sending
         redraw()
-        val started = client.send(ime.ask, messages) { outcome ->
+        client.send(ime.ask, messages, useVision = usedMode == AskScreenMode.Picture) { outcome ->
             if (!open) return@send
             state = when (outcome) {
-                is AskOutcome.Reply -> State.Done(outcome.text)
+                is AskOutcome.Replies -> if (outcome.texts.isEmpty()) State.Failed("empty", null) else State.Done(outcome.texts)
                 is AskOutcome.Failed -> State.Failed(outcome.reason, outcome.detail)
                 AskOutcome.Cancelled -> State.Idle
             }
+            replaceNote = null
             redraw()
         }
-        if (!started) { state = State.Failed("busy", null); redraw() }
     }
 
-    private fun busy(message: String, cancelable: Boolean) {
+    private fun busy(message: String) {
+        intro()
         val row = LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16f), dp(18f), dp(16f), dp(6f))
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16f), dp(14f), dp(16f), dp(4f))
         }
         row.addView(ProgressBar(context).apply {
             isIndeterminate = true
@@ -181,12 +183,13 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         row.addView(label(message, 14f, 450, R.color.quiet, 2).apply { setPadding(dp(10f), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
         body.addView(row, LinearLayout.LayoutParams(-1, -2))
-        if (cancelable) body.addView(action(s(R.string.ask_cancel)) {
+        body.addView(action(s(R.string.ask_cancel)) {
             client.cancel(); state = State.Idle; redraw()
         }, actionParams())
     }
 
     private fun failed(current: State.Failed) {
+        intro()
         val text = when {
             current.reason == "unauthorized" -> s(R.string.ask_failed_unauthorized)
             current.reason == "rate" -> s(R.string.ask_failed_rate)
@@ -195,14 +198,15 @@ internal class AskPage(private val context: Context, private val body: LinearLay
             current.reason == "bad-url" -> s(R.string.ask_failed_bad_url)
             current.reason == "bad-answer" -> s(R.string.ask_failed_bad_answer)
             current.reason == "no-field" -> s(R.string.ask_failed_no_field)
-            current.reason == "nothing" -> s(R.string.ask_failed_nothing)
+            current.reason == "empty-field" -> s(R.string.ask_failed_empty_field)
+            current.reason == "picture" -> s(R.string.ask_failed_picture)
             current.reason == "busy" -> s(R.string.ask_failed_busy)
             current.reason == "cleartext" -> s(R.string.ask_failed_cleartext)
             current.reason.startsWith("http-") -> s(R.string.ask_failed_http)
             else -> s(R.string.ask_failed_unreachable)
         }
         body.addView(label(text, 14f, 500, R.color.ink, 3).apply {
-            setPadding(dp(16f), dp(18f), dp(16f), dp(4f))
+            setPadding(dp(16f), dp(10f), dp(16f), dp(4f))
         }, LinearLayout.LayoutParams(-1, -2))
         current.detail?.let {
             body.addView(label(it, 13f, 450, R.color.quiet, 3).apply {
@@ -210,31 +214,65 @@ internal class AskPage(private val context: Context, private val body: LinearLay
             }, LinearLayout.LayoutParams(-1, -2))
         }
         val buttons = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        buttons.addView(action(s(R.string.ask_back)) { state = State.Idle; redraw() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
-        buttons.addView(primary(s(R.string.ask_try_again)) { send() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
+        buttons.addView(action(s(R.string.ask_go)) { state = State.Idle; redraw() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
+        buttons.addView(primary(s(R.string.ask_try_again)) { retry() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
         body.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) })
         body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
     }
 
-    private fun done(text: String) {
-        body.addView(label(s(R.string.ask_result), 13f, 500, R.color.quiet, 1).apply {
-            setPadding(dp(16f), dp(16f), dp(16f), dp(4f))
+    /** A failed or finished request keeps the person's text; Retry asks again with the same instruction. */
+    private fun retry() {
+        val words = prompt.trim().ifEmpty { AskPrompt.DEFAULT_PROMPT }
+        val mode = effectiveMode()
+        when (mode) {
+            AskScreenMode.Text -> {
+                state = State.Reading(picture = false); redraw()
+                ScreenReader.readText(context, ime.ask.maxScreenChars) { snapshot ->
+                    if (open) send(AskContext(screen = snapshot?.text, app = snapshot?.appLabel), words)
+                }
+            }
+            AskScreenMode.Picture -> {
+                state = State.Reading(picture = true); redraw()
+                ScreenReader.readPicture(context, ime.ask.pictureSize) { url ->
+                    if (!open) return@readPicture
+                    if (url == null) { state = State.Failed("picture", null); redraw() }
+                    else send(AskContext(imageDataUrl = url), words)
+                }
+            }
+            AskScreenMode.Off -> send(AskContext(), words)
+        }
+    }
+
+    private fun done(texts: List<String>) {
+        replaceNote?.let {
+            body.addView(label(it, 13f, 500, R.color.quiet, Int.MAX_VALUE).apply {
+                setPadding(dp(16f), dp(10f), dp(16f), dp(2f))
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        body.addView(label(s(R.string.ask_replies_hint), 13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
+            setPadding(dp(16f), dp(6f), dp(16f), dp(4f))
         }, LinearLayout.LayoutParams(-1, -2))
-        body.addView(copyBlock(text, selectable = true), blockParams())
-        val buttons = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        buttons.addView(action(s(R.string.ask_try_again)) { send() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
-        buttons.addView(primary(s(R.string.ask_insert)) { insert(text) }, LinearLayout.LayoutParams(0, dp(48f), 1f))
-        body.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
+        texts.forEachIndexed { index, text ->
+            body.addView(replyTile(text, index + 1), blockParams().apply { topMargin = dp(if (index == 0) 8f else 5f) })
+        }
+        body.addView(action(s(R.string.ask_try_again)) { retry() }, actionParams().apply { topMargin = dp(6f) })
         body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
     }
 
-    /** The person's exact words, so the preview is what will leave; the reply is selectable. */
-    private fun copyBlock(text: String, selectable: Boolean = false) = TextView(context).apply {
-        this.text = text
+    private fun replyTile(text: String, number: Int) = TextView(context).apply {
+        this.text = context.getString(R.string.ask_reply_number, number, text)
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); useInter(450); includeFontPadding = false
         setTextColor(color(R.color.ink)); setLineSpacing(0f, 1.1f)
-        if (selectable) setTextIsSelectable(true)
+        setTextIsSelectable(true)
+        minHeight = dp(44f)
         setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+        isFocusable = true
+        setOnClickListener {
+            if (!replace(text, prompt, promptWasSelection)) {
+                replaceNote = s(R.string.ask_changed)
+                redraw()
+            } else close()
+        }
         background = GradientDrawable().apply {
             cornerRadius = KeyboardMetrics.CORNER * density; setColor(color(R.color.key))
         }
@@ -270,6 +308,6 @@ internal class AskPage(private val context: Context, private val body: LinearLay
     private fun actionParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2f) }
     private fun blockParams() = LinearLayout.LayoutParams(-1, -2).apply {
         val side = dp(KeyboardMetrics.SIDE + 8f)
-        marginStart = side; marginEnd = side; topMargin = dp(8f)
+        marginStart = side; marginEnd = side
     }
 }

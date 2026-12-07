@@ -436,12 +436,25 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val fresh = JustCopied.offer(enabled = ime.feedback.offerCopied, history = ime.feedback.clipboardHistory,
             tools = ime.feedback.keyboardTools, busy = busy, secure = { ime.engine.secure }, fresh = { ClipboardHistory.fresh(context) })
         showCopy(fresh)
-        val tools = if (fresh != null) emptyList() else KeyboardTools.tools(enabled = ime.feedback.keyboardTools,
+        // Ask appears as soon as it is configured, independently of the Keyboard tools lab.
+        val askAvailable = ime.ask.ready && ime.ask.showInStrip
+        val tools = if (fresh != null) emptyList() else KeyboardTools.tools(enabled = ime.feedback.keyboardTools || askAvailable,
             busy = busy, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
-            ask = { ime.ask.ready },
-            wanted = { ime.feedback.stripTool(it.name.lowercase()) })
+            ask = { askAvailable },
+            wanted = { tool -> if (tool == StripTool.Ask) askAvailable else ime.feedback.stripTool(tool.name.lowercase()) })
+        // Ask is a power-user key, not a suggestion-slot tool: it stays beside suggestions and a note's line,
+        // but never over a dictation, an undo, autofill chips or a just-copied chip.
+        val askHere = askAvailable && idle && !choosing && !noted && !undo && !chips && fresh == null && !ime.engine.secure
+        val shownTools = if (askHere && StripTool.Ask !in tools) listOf(StripTool.Ask) + tools else tools
+        val askOnly = shownTools == listOf(StripTool.Ask)
+        (toolsRow.layoutParams as LinearLayout.LayoutParams).apply {
+            if ((weight == 0f) != askOnly) {
+                width = if (askOnly) dp(40) else 0; weight = if (askOnly) 0f else 1f
+                toolsRow.layoutParams = this
+            }
+        }
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
@@ -475,14 +488,14 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         toolsKey.isActivated = pinned
         toolsKey.contentDescription = context.getString(if (pinned) R.string.keyboard_tools_hide else R.string.keyboard_tools_show)
         slotRow.visibility = if (show) VISIBLE else GONE
-        toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
-        toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
-        toolAsk.visibility = if (StripTool.Ask in tools) VISIBLE else GONE
-        toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
-        toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
-        toolSettings.visibility = if (StripTool.Settings in tools) VISIBLE else GONE
-        toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
-        statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null) VISIBLE else GONE
+        toolsRow.visibility = if (shownTools.isNotEmpty()) VISIBLE else GONE
+        toolEmoji.visibility = if (StripTool.Emoji in shownTools) VISIBLE else GONE
+        toolAsk.visibility = if (StripTool.Ask in shownTools) VISIBLE else GONE
+        toolPaste.visibility = if (StripTool.Paste in shownTools) VISIBLE else GONE
+        toolClipboard.visibility = if (StripTool.Clipboard in shownTools) VISIBLE else GONE
+        toolSettings.visibility = if (StripTool.Settings in shownTools) VISIBLE else GONE
+        toolUndo.visibility = if (StripTool.Undo in shownTools) VISIBLE else GONE
+        statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && shownTools.isEmpty() && fresh == null) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
             show || shared || chips -> R.string.keyboard_menu_more

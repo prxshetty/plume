@@ -9,6 +9,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.ask.AskPage
+import ly.anoma.hex.ask.ScreenReader
 import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.Style
@@ -29,7 +30,12 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
     /** Settings › Ask's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
     private val ask = AskPage(context, body, ime, redraw = { show(Page.Ask) }, close = close,
-        openSettings = { close(); ime.openAskSettings() }, insert = { text -> if (ime.insertAsk(text)) close() })
+        openSettings = { close(); ime.openAskSettings() },
+        replace = { text, original, wasSelection ->
+            val done = ime.replaceAskText(text, original, wasSelection)
+            if (done) close()
+            done
+        })
     private var direct = false
     private val prefs get() = ime.preferences
     init { addView(body); isFillViewport = true }
@@ -78,6 +84,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
                 // Settings › Ask, once an endpoint and a model are set: the strip's Ask tool is optional.
                 if (ime.ask.ready) row(s(R.string.settings_ask), "") { askPage(direct = false) }
+                // One-tap screen mode, only when Android's accessibility grant makes it possible.
+                if (ime.ask.ready && ScreenReader.enabled(context)) {
+                    val mode = ime.ask.screenMode
+                    row(context.getString(R.string.ask_screen_mode, s(mode.label)), "") { ime.ask.cycleScreenMode(); home() }
+                }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
                 if (prefs.translation && prefs.translatable)

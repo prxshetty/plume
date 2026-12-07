@@ -5,20 +5,20 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AskClientTest {
-    @Test fun readsAnOpenAiCompatibleReply() {
-        val body = """{"choices":[{"message":{"role":"assistant","content":"Sounds good, see you at 8."}}]}"""
-        assertEquals("Sounds good, see you at 8.", replyText(body))
+    @Test fun readsEveryCandidateInOrder() {
+        val body = """{"choices":[{"message":{"content":"Yes, 8 works"}},{"message":{"content":"See you at 8"}}]}"""
+        assertEquals(listOf("Yes, 8 works", "See you at 8"), replyTexts(body))
     }
 
     @Test fun joinsContentSentAsParts() {
         val body = """{"choices":[{"message":{"content":[{"type":"text","text":"See you "},{"type":"text","text":"at 8."}]}}]}"""
-        assertEquals("See you at 8.", replyText(body))
+        assertEquals(listOf("See you at 8."), replyTexts(body))
     }
 
     @Test fun anErrorOrEmptyAnswerIsNotAReply() {
-        assertNull(replyText("""{"error":{"message":"Invalid model"}}"""))
-        assertNull(replyText("""{"choices":[{"message":{"content":""}}]}"""))
-        assertNull(replyText("not json"))
+        assertEquals(emptyList<String>(), replyTexts("""{"error":{"message":"Invalid model"}}"""))
+        assertEquals(emptyList<String>(), replyTexts("""{"choices":[{"message":{"content":""}}]}"""))
+        assertEquals(emptyList<String>(), replyTexts("not json"))
     }
 
     @Test fun theEndpointsOwnErrorIsKeptShort() {

@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /** What one request came to. [reason] is a stable code the page turns into words. */
 internal sealed interface AskOutcome {
-    data class Reply(val text: String) : AskOutcome
+    data class Replies(val texts: List<String>) : AskOutcome
     data class Failed(val reason: String, val detail: String? = null) : AskOutcome
     data object Cancelled : AskOutcome
 }
@@ -29,8 +29,9 @@ internal class AskClient {
         val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]", "10.0.2.2")
     }
 
-    /** Starts [messages] and calls [onDone] on the main thread unless [cancel] came first. */
-    fun send(preferences: AskPreferences, messages: List<AskMessage>, onDone: (AskOutcome) -> Unit): Boolean {
+    /** Asks for up to [n] candidates in one request; a provider that ignores n returns one. */
+    fun send(preferences: AskPreferences, messages: List<AskMessage>, useVision: Boolean,
+             n: Int = 3, onDone: (AskOutcome) -> Unit): Boolean {
         if (thread?.isAlive == true) return false
         cancelled = false
         val url = runCatching { URL(preferences.chatUrl) }.getOrNull()
@@ -43,8 +44,8 @@ internal class AskClient {
             return true
         }
         val key = preferences.apiKey
-        val model = preferences.model
-        val body = requestBody(model, messages)
+        val model = if (useVision && preferences.visionModel.isNotBlank()) preferences.visionModel else preferences.model
+        val body = requestBody(model, messages, n)
         thread = Thread({
             val outcome = try {
                 post(url, key, body)
@@ -81,13 +82,14 @@ internal class AskClient {
             connection.outputStream.use { it.write(body) }
             val status = connection.responseCode
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
-            val answer = stream?.use { readCapped(it, 1 shl 20) }.orEmpty()
+            val answer = stream?.use { readCapped(it, 4 shl 20) }.orEmpty()
             return when {
                 status == 401 || status == 403 -> AskOutcome.Failed("unauthorized", serverError(answer))
                 status == 404 -> AskOutcome.Failed("not-found", serverError(answer))
                 status == 429 -> AskOutcome.Failed("rate", serverError(answer))
                 status >= 400 -> AskOutcome.Failed("http-$status", serverError(answer))
-                else -> replyText(answer)?.let { AskOutcome.Reply(it) } ?: AskOutcome.Failed("empty")
+                else -> replyTexts(answer).takeIf { it.isNotEmpty() }?.let { AskOutcome.Replies(it) }
+                    ?: AskOutcome.Failed("empty")
             }
         } finally {
             this.connection = null
@@ -95,13 +97,25 @@ internal class AskClient {
         }
     }
 
-    private fun requestBody(model: String, messages: List<AskMessage>): ByteArray {
+    private fun requestBody(model: String, messages: List<AskMessage>, n: Int): ByteArray {
         val list = JSONArray()
         for (message in messages) {
-            list.put(JSONObject().put("role", message.role).put("content", message.content))
+            list.put(JSONObject().put("role", message.role).put("content", content(message.content)))
         }
-        return JSONObject().put("model", model).put("messages", list).put("stream", false)
+        return JSONObject().put("model", model).put("messages", list).put("n", n).put("stream", false)
             .toString().toByteArray(Charsets.UTF_8)
+    }
+
+    /** Android's org.json does not turn an arbitrary List into a JSONArray in put(), so build parts here. */
+    private fun content(value: Any): Any = when (value) {
+        is String -> value
+        is List<*> -> JSONArray().apply {
+            for (part in value) {
+                @Suppress("UNCHECKED_CAST")
+                put(JSONObject(part as Map<String, Any>))
+            }
+        }
+        else -> value
     }
 
     private fun readCapped(stream: java.io.InputStream, max: Int): String {
@@ -116,21 +130,25 @@ internal class AskClient {
     }
 }
 
-/** The reply from a chat completion body, or null when it has none. Text parts are joined when a provider
- * sends content as an array. */
-internal fun replyText(body: String): String? = runCatching {
-    val choices = JSONObject(body).optJSONArray("choices") ?: return null
-    val message = choices.optJSONObject(0)?.optJSONObject("message") ?: return null
-    when (val content = message.opt("content")) {
-        is String -> content
-        is JSONArray -> buildString {
-            for (index in 0 until content.length()) {
-                content.optJSONObject(index)?.optString("text")?.takeIf { it.isNotEmpty() }?.let(::append)
-            }
+/** The replies from a chat completion body, in the order the endpoint gave them. */
+internal fun replyTexts(body: String): List<String> = runCatching {
+    val choices = JSONObject(body).optJSONArray("choices") ?: return emptyList()
+    buildList {
+        for (index in 0 until choices.length()) {
+            val message = choices.optJSONObject(index)?.optJSONObject("message") ?: continue
+            val text = when (val content = message.opt("content")) {
+                is String -> content
+                is JSONArray -> buildString {
+                    for (part in 0 until content.length()) {
+                        content.optJSONObject(part)?.optString("text")?.takeIf { it.isNotEmpty() }?.let(::append)
+                    }
+                }
+                else -> null
+            }?.trim()
+            if (!text.isNullOrEmpty()) add(text)
         }
-        else -> null
-    }?.trim()?.takeIf { it.isNotEmpty() }
-}.getOrNull()
+    }
+}.getOrDefault(emptyList())
 
 /** The endpoint's own error text, for the person; capped and never stored. */
 internal fun serverError(body: String): String? = runCatching {

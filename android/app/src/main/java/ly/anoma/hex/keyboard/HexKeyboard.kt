@@ -530,12 +530,26 @@ class HexKeyboard : InputMethodService() {
     internal fun openAskSettings() = startActivity(Intent(this, MainActivity::class.java)
         .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_ASK)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-    /** The reply the person approved: typed at the cursor, or over the selection. False when it could not go in. */
-    internal fun insertAsk(text: String): Boolean {
+    /** Replace the instruction the person typed with the reply they picked. The field is re-read first: if the text
+     * changed while the request ran, nothing is touched. */
+    internal fun replaceAskText(text: String, original: String, wasSelection: Boolean): Boolean {
         if (engine.secure || text.isEmpty()) return false
-        if (currentInputConnection?.commitText(text, 1) != true) return false
-        engine.pasted()
-        return true
+        val ic = currentInputConnection ?: return false
+        if (original.isEmpty() && !wasSelection) {
+            if (ic.commitText(text, 1)) { engine.pasted(); return true }
+            return false
+        }
+        if (wasSelection) {
+            if (ic.getSelectedText(0)?.toString() != original) return false
+        } else {
+            val before = ic.getTextBeforeCursor(original.length + 128, 0)?.toString()
+            if (before == null || !before.endsWith(original)) return false
+            if (ic.deleteSurroundingText(original.length, 0) != true) return false
+        }
+        if (ic.commitText(text, 1)) { engine.pasted(); return true }
+        // A committed delete must not leave the person's words gone when the insert fails.
+        if (!wasSelection) ic.commitText(original, 1)
+        return false
     }
 
     /** Settings › Keyboard › Height changed: the keys are built again at the new size, at once unless a

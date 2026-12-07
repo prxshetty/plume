@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import java.util.Locale
 import ly.anoma.hex.ask.AskPreferences
+import ly.anoma.hex.ask.AskScreenMode
 import ly.anoma.hex.ask.ScreenReader
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
@@ -172,7 +173,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var askEndpoint by remember { mutableStateOf(askPrefs.endpoint) }
     var askModel by remember { mutableStateOf(askPrefs.model) }
     var askKeyDraft by remember { mutableStateOf(askPrefs.apiKey) }
-    var askReadScreen by remember { mutableStateOf(askPrefs.readScreen) }
+    var askVision by remember { mutableStateOf(askPrefs.visionModel) }
+    var askMode by remember { mutableStateOf(askPrefs.screenMode) }
+    var askEmpty by remember { mutableStateOf(askPrefs.emptySuggests) }
+    var askStrip by remember { mutableStateOf(askPrefs.showInStrip) }
+    var askMax by remember { mutableStateOf(askPrefs.maxScreenChars) }
+    var askPicture by remember { mutableStateOf(askPrefs.pictureSize) }
     var screenGranted by remember { mutableStateOf(ScreenReader.enabled(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -283,7 +289,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val toolsBetweenWords = remember(revision) { typing.toolsBetweenWords }
     val clipboardHistory = remember(revision) { typing.clipboardHistory }
     val offerCopied = remember(revision) { typing.offerCopied }
-    val askTool = remember(revision) { typing.stripTool("ask") }
     val smartQuotes = remember(revision) { typing.smartQuotes }
     val swipeDeleteLetters = remember(revision) { typing.swipeDeleteLetters }
     val spaceHoldCursor = remember(revision) { typing.spaceHoldCursor }
@@ -798,11 +803,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.Ask -> {
                         val configured = askEndpoint.isNotBlank() && askModel.isNotBlank()
+                        fun <T> next(options: List<T>, current: T): T = options[(options.indexOf(current) + 1) % options.size]
+                        val sizes = listOf(640, 1_024, 1_600)
+                        val sizeLabel = when (askPicture) {
+                            640 -> stringResource(R.string.ask_size_low)
+                            1_600 -> stringResource(R.string.ask_size_high)
+                            else -> stringResource(R.string.ask_size_medium)
+                        }
                         Label(stringResource(R.string.ask_intro), muted = true, size = 14, lines = Int.MAX_VALUE)
                         Card {
-                            Toggle(stringResource(R.string.ask_strip), stringResource(R.string.ask_strip_detail), askTool) { on ->
-                                typing.setStripTool("ask", on)
-                                typing.keyboardTools = typing.anyStripTool()
+                            Toggle(stringResource(R.string.ask_strip), stringResource(R.string.ask_strip_detail), askStrip) { on ->
+                                askStrip = on; askPrefs.showInStrip = on
                             }
                         }
                         if (!configured) Label(stringResource(R.string.ask_needs_setup), muted = true, size = 14, lines = Int.MAX_VALUE)
@@ -818,15 +829,40 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Field(stringResource(R.string.ask_key), askKeyDraft, stringResource(R.string.ask_key_hint), password = true) {
                                 askKeyDraft = it; askPrefs.apiKey = it
                             }
+                            Rule()
+                            Field(stringResource(R.string.ask_vision_model), askVision, stringResource(R.string.ask_vision_hint)) {
+                                askVision = it; askPrefs.visionModel = it
+                            }
                         }
                         Label(stringResource(R.string.ask_screen), muted = true, size = 14, lines = Int.MAX_VALUE)
                         Card {
-                            Toggle(stringResource(R.string.ask_read_screen), stringResource(R.string.ask_read_screen_detail),
-                                askReadScreen, noteLines = Int.MAX_VALUE) { on -> askReadScreen = on; askPrefs.readScreen = on }
-                            Rule()
                             Entry(stringResource(R.string.ask_android_permission), stringResource(R.string.ask_android_permission_detail),
                                 value = stringResource(if (screenGranted) R.string.ask_permission_on else R.string.ask_permission_off),
                                 action = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+                            if (screenGranted) {
+                                Rule()
+                                Entry(stringResource(R.string.ask_mode_title), stringResource(R.string.ask_mode_detail),
+                                    value = stringResource(askMode.label),
+                                    action = { askMode = next(AskScreenMode.entries, askMode); askPrefs.screenMode = askMode })
+                                Rule()
+                                Entry(stringResource(R.string.ask_max_screen), stringResource(R.string.ask_max_screen_detail),
+                                    value = askMax.toString(),
+                                    action = { askMax = next(listOf(2_000, 4_000, 6_000, 8_000), askMax); askPrefs.maxScreenChars = askMax })
+                                Rule()
+                                Entry(stringResource(R.string.ask_picture_size), stringResource(R.string.ask_picture_size_detail),
+                                    value = sizeLabel,
+                                    action = { askPicture = next(sizes, askPicture); askPrefs.pictureSize = askPicture })
+                            }
+                        }
+                        Label(stringResource(R.string.ask_empty_title), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Toggle(stringResource(R.string.ask_empty_suggest), stringResource(R.string.ask_empty_suggest_detail),
+                                askEmpty, enabled = askMode != AskScreenMode.Off, noteLines = Int.MAX_VALUE) { on ->
+                                askEmpty = on; askPrefs.emptySuggests = on
+                            }
+                            if (askMode == AskScreenMode.Off)
+                                Label(stringResource(R.string.ask_empty_off_note), muted = true, size = 13,
+                                    lines = Int.MAX_VALUE, mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
                         }
                         Label(stringResource(R.string.ask_privacy), muted = true, size = 14, lines = Int.MAX_VALUE)
                         Card {
