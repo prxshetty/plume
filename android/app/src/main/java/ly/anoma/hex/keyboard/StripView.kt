@@ -71,7 +71,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // Keyboard tools): emoji, paste, Hex's Keyboard settings and undo of the last autocorrection.
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
-    private val toolAsk = toolButton(R.drawable.ic_ask, R.string.keyboard_tool_ask) { ime.askNow() }
+    private val askShimmer = PixelShimmer(context)
+    private val toolAsk = FrameLayout(context).apply {
+        isFocusable = true; contentDescription = context.getString(R.string.keyboard_tool_ask)
+        addView(View(context).apply {
+            isDuplicateParentStateEnabled = true; background = pressable(android.graphics.Color.TRANSPARENT)
+        }, LayoutParams(pill, pill, Gravity.CENTER))
+        addView(askShimmer, LayoutParams(dp(19), dp(19), Gravity.CENTER))
+        setOnClickListener { host.flushRollover(); ime.askNow() }
+    }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
     private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
@@ -501,6 +509,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             else -> R.string.keyboard_menu_open
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
+        askShimmer.running(toolAsk.visibility == VISIBLE)
     }
     /** The copy chip shows [fresh] (or goes), and goes by itself once the copy is 2 minutes old. */
     private fun showCopy(fresh: CopiedText?) {

@@ -38,16 +38,14 @@ internal class PixelShimmer(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val cells = 5
         val pitch = width.toFloat() / cells
-        val side = pitch * 0.58f
-        val radius = pitch * 0.18f
         for (x in 0 until cells) {
             for (y in 0 until cells) {
                 val place = (x + y).toFloat() / (2 * (cells - 1))
                 val wave = (1f - abs(phase - place) * 3f).coerceIn(0f, 1f)
                 paint.alpha = (40 + 215 * wave).toInt()
-                val cx = x * pitch + (pitch - side) / 2
-                val cy = y * pitch + (pitch - side) / 2
-                canvas.drawRoundRect(cx, cy, cx + side, cy + side, radius, radius, paint)
+                val cx = x * pitch + pitch / 2
+                val cy = y * pitch + pitch / 2
+                canvas.drawCircle(cx, cy, pitch * 0.22f, paint)
             }
         }
     }

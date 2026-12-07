@@ -2,14 +2,12 @@ package ly.anoma.hex.keyboard
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -83,7 +81,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     fun askClosed() { dismissAskPopup() }
 
     private fun dismissAskPopup() {
-        askPopup?.let { overlay.remove(it) }
+        askPopup?.let { body.removeView(it) }
         askPopup = null
     }
 
@@ -214,7 +212,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             text = s(R.string.ask_regenerate); gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(500); includeFontPadding = false
             setTextColor(context.getColor(R.color.ink))
-            minHeight = dp(44); minimumWidth = dp(104)
+            minHeight = dp(44)
             setPadding(dp(12), dp(6), dp(12), dp(6))
             isFocusable = true
             background = GradientDrawable().apply {
@@ -227,15 +225,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 close(); ime.askNow()
             }
         }
-        val r = Rect(0, 0, card.width, card.height)
-        offsetDescendantRectToMyCoords(card, r)
-        val w = dp(104)
-        val left = (r.centerX() - w / 2).coerceIn(dp(8), maxOf(dp(8), width - w - dp(8)))
-        val top = (r.top - dp(50)).coerceAtLeast(0)
-        popup.layoutParams = FrameLayout.LayoutParams(w, dp(44)).apply {
-            leftMargin = left; topMargin = top
-        }
-        overlay.add(popup)
+        // Inline above the held card: no overlay, so it cannot hit ScrollView's one-child rule and is always in view.
+        val at = body.indexOfChild(card).coerceAtLeast(0)
+        body.addView(popup, at, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            marginStart = dp(12); marginEnd = dp(12); topMargin = dp(4)
+        })
         askPopup = popup
     }
 
