@@ -179,6 +179,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var vocabularyDraft by remember(imports) { mutableStateOf(speech.vocabularyTerms.joinToString("\n")) }
     val signature = remember(revision) { speech.signature }
     val currentModel = remember(revision) { speech.model }
+    val streamKeepCursor = remember(revision) { speech.streamKeepCursor }
     val pendingModel = remember(revision) { speech.pendingModel }
     // CPU and RAM during a dictation, plus one summary line after its transcript.
     fun pssMb(): Long = (context.getSystemService(ActivityManager::class.java)
@@ -226,16 +227,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val base = ModelStore.base.state.collectAsState().value
     val english = ModelStore.english.state.collectAsState().value
     val nemotron = ModelStore.nemotronStream.state.collectAsState().value
-    val unified = ModelStore.parakeetUnified.state.collectAsState().value
     // A model picked before its download finished is selected as soon as that file is installed.
-    LaunchedEffect(base, model, english, nemotron, unified, pendingModel) {
+    LaunchedEffect(base, model, english, nemotron, pendingModel) {
         val waiting = pendingModel ?: return@LaunchedEffect
         val state = when (waiting) {
             DictationModel.WhisperBase -> base
             DictationModel.WhisperSmall -> model
             DictationModel.Parakeet -> english
             DictationModel.NemotronStream -> nemotron
-            DictationModel.ParakeetUnified -> unified
             DictationModel.WhisperTiny -> null
         }
         if (state == null || state == ModelStore.State.Ready) {
@@ -884,7 +883,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Rule(); row(DictationModel.WhisperSmall, model)
                         Rule(); row(DictationModel.Parakeet, english)
                         Rule(); row(DictationModel.NemotronStream, nemotron)
-                        Rule(); row(DictationModel.ParakeetUnified, unified)
                     }
                     if (currentModel.stream != StreamKind.None) {
                         Label(stringResource(R.string.model_latency), muted = true, size = 13,
@@ -899,6 +897,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     Entry(name, if (ms == null) null else "$ms ms", value = if (i == chosen) "✓" else "",
                                         action = { speech.setLatency(currentModel, i) })
                                 }
+                            Rule()
+                            Toggle(stringResource(R.string.stream_keep_cursor), stringResource(R.string.stream_keep_cursor_detail),
+                                streamKeepCursor) { speech.streamKeepCursor = it }
                         }
                     }
                     }

@@ -3,6 +3,10 @@
          (values-tr). German, Spanish, French, Italian and Norwegian have only the emoji picker's titles, so lint is
          told not to expect the rest there (MissingTranslation); every string here has a Chinese and a Turkish one. -->
     <string name="app_name" translatable="false">Hex</string>
+    <!-- Foreground service shown while a dictation is recording or transcribing, including with the keyboard hidden. -->
+    <string name="dictation_channel">Dictation</string>
+    <string name="dictation_active">Dictating</string>
+    <string name="dictation_active_detail">Hex is recording audio in the background.</string>
     <string name="full_keyboard">Full keyboard</string>
     <string name="voice_only">Voice only</string>
     <string name="back">Back</string>
@@ -130,6 +134,8 @@
     <!-- Between language names in a list, each in its own language: "English, Español". -->
     <string name="language_list_separator">", "</string>
     <string name="dictation_lowercase">Lowercase</string>
+    <string name="stream_keep_cursor">Keep my cursor</string>
+    <string name="stream_keep_cursor_detail">By default the cursor moves to the end of the dictated text. Turn this on to leave it where you put it.</string>
     <string name="dictation_lowercase_detail">Lowercases everything</string>
     <string name="dictation_format_lists">Format lists</string>
     <string name="dictation_format_lists_detail">Say “first, second” or “bullet” for a list</string>

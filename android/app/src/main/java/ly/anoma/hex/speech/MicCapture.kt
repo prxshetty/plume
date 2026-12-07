@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal enum class SpeechPhase { Idle, Opening, Listening, Transcribing }
 
 private const val LOG_TAG = "HexSpeech"
+/** ~30 fps for the waveform: a steady tick reads the latest level, so a busy UI thread cannot queue up a burst. */
+private const val LEVEL_INTERVAL_MS = 33L
 
 /** Audio Whisper hears before the first voiced 40 ms block and after the last. A word's soft edges (an
  * initial "h" or "f", a final "s" or "t", a quiet speaker's last syllable) can sit under the voiced test's
@@ -179,8 +181,21 @@ internal class MicCapture(
         var failed = false
     }
     private val main = Handler(Looper.getMainLooper())
+    /** The latest microphone level, written by the recorder thread. The waveform reads it on a steady UI tick
+     * instead of queueing a post from every read: backlogged posts are what make it stutter under inference load. */
+    @Volatile private var latestLevel = 0f
+    private val levelTick = object : Runnable {
+        override fun run() {
+            if (active == null) return
+            if (phase == SpeechPhase.Listening) meter(latestLevel)
+            main.postDelayed(this, LEVEL_INTERVAL_MS)
+        }
+    }
     private val recorder = Executors.newSingleThreadExecutor { Thread(it, "Hex dictation") }
     private val transcriber = Executors.newSingleThreadExecutor { Thread(it, "Hex transcription") }
+    /** Whether this capture holds a foreground-service lease. A second dictation while the first transcribes must
+     * not take a second lease, and an idle capture must never release one held by another. */
+    private var foregroundHeld = false
     /** The dictation holding the microphone. */
     private var active: Ticket? = null
     /** Dictations that stopped recording, oldest first, until their text is inserted. */
@@ -198,6 +213,15 @@ internal class MicCapture(
         val ticket = Ticket(options, field)
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
+        Log.d(LOG_TAG, "start ($place, job=${ticket.job}, model=${options.model}, stream=${options.model.stream})")
+        latestLevel = 0f
+        main.post(levelTick)
+        // Keep the microphone allowed while the keyboard hides or another app comes forward. One lease covers every
+        // dictation this capture runs, including a new one started while an earlier one still transcribes.
+        if (!foregroundHeld) {
+            foregroundHeld = true
+            DictationForegroundService.acquire(context)
+        }
         publish(SpeechPhase.Opening)
         // The model loads while the person speaks, not after they let go.
         transcriber.execute {
@@ -208,9 +232,11 @@ internal class MicCapture(
         recorder.execute {
             try {
                 record(ticket)
-            } catch (_: SecurityException) {
+            } catch (e: SecurityException) {
+                Log.w(LOG_TAG, "record denied ($place): ${e.javaClass.simpleName}: ${e.message}")
                 complete(ticket, "Allow the microphone in Hex", failed = true)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(LOG_TAG, "record failed ($place): ${e.javaClass.simpleName}: ${e.message}")
                 complete(ticket, "Microphone unavailable. Try again.", failed = true)
             }
         }
@@ -220,6 +246,7 @@ internal class MicCapture(
      * was heard is transcribed. */
     fun finish() {
         val ticket = active ?: return
+        Log.d(LOG_TAG, "finish ($place, job=${ticket.job}, background=${ticket.background})")
         if (ticket.tickAt == 0L) ticket.tickAt = System.nanoTime()
         ticket.finish = true
         publish(SpeechPhase.Transcribing)
@@ -234,19 +261,30 @@ internal class MicCapture(
             if (ticket.sounds && ticket.startSounded) DictationSounds.play(SoundCue.Cancel)
             ticket.cancelled = true
             active = null
+            // A streaming recognizer holds a native session open from prepare() until ✓ or abort. Without this,
+            // cancelling leaves that session ACTIVE and the next dictation silently falls back to non-streaming.
+            recognizer.abort(ticket.job)
             publish(current())
+            syncForeground()
         } else cancel(sound = true)
     }
 
     /** The keyboard hid, or the editor/app changed under a dictation: it keeps recording until ✓, and its text may go
      * into a field of the same app ([background]) instead of being dropped when the original field is gone. */
     fun background() {
+        Log.d(LOG_TAG, "background ($place) activeJob=${active?.job} queued=${queue.size}")
         active?.background = true
         queue.forEach { it.background = true }
     }
 
     /** Whether a dictation survived a hide: on a returned keyboard, a tap during Transcribing must not start another. */
     fun returnedFromHide() = active?.background == true || queue.any { it.background }
+
+    /** The dictation whose live snapshots a UI may show, 0 when none is running. */
+    fun liveJob() = active?.job ?: queue.firstOrNull()?.job ?: 0L
+
+    /** The keyboard detached from a provisional span the person edited: only words said after this point go in at ✓. */
+    fun cut(published: String) = recognizer.cut(published)
 
     /** The keyboard's field went away: a recording stops as with ✓ and is still transcribed, and nothing of it is shown
      * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it.
@@ -266,18 +304,32 @@ internal class MicCapture(
         // A recording counts once its start sound played, like the stop sound; a transcribing one already sounded both.
         val discarded = active?.takeIf { it.startSounded } ?: queue.firstOrNull()
         if (sound && discarded?.sounds == true) DictationSounds.play(SoundCue.Cancel)
+        // Abort a recording still holding the microphone as well as a decode in progress: a cancelled streaming
+        // dictation must reset its native session, or every later dictation has no live transcript.
+        active?.let { recognizer.abort(it.job) }
         active?.cancelled = true
         active = null
         queue.forEach { it.cancelled = true }
         queue.clear()
         decoding?.takeIf { it.cancelled }?.let { recognizer.abort(it.job) }
         publish(SpeechPhase.Idle)
+        syncForeground()
+    }
+
+    /** The foreground service is only needed while something is recording or waiting to be transcribed. Only the
+     * capture that acquired a lease can release it, and only once it has no dictations left. */
+    private fun syncForeground() {
+        if (foregroundHeld && active == null && queue.isEmpty()) {
+            foregroundHeld = false
+            DictationForegroundService.release(context)
+        }
     }
 
     fun close() {
         cancel()
         // A posted transcribe/complete must not publish a phase onto a view rebuilt after the service goes away.
         main.removeCallbacksAndMessages(null)
+        recognizer.close()
         recorder.shutdownNow(); transcriber.shutdownNow()
     }
 
@@ -296,7 +348,7 @@ internal class MicCapture(
     private fun complete(ticket: Ticket, note: String? = null, text: String? = null, heard: String? = null,
                          written: SpeechOptions? = null, failed: Boolean = false) = main.post {
         if (active === ticket) active = null
-        if (ticket.cancelled) { publish(current()); return@post }
+        if (ticket.cancelled) { publish(current()); syncForeground(); return@post }
         ticket.done = true; ticket.note = note; ticket.text = text; ticket.heard = heard; ticket.written = written
         ticket.failed = failed
         if (ticket !in queue) queue.addLast(ticket)
@@ -311,6 +363,7 @@ internal class MicCapture(
             }
         }
         publish(current(), shown)
+        syncForeground()
     }
 
     /** Labs › Dictation sounds once [ticket]'s outcome is shown: the error sound for a failure, and done for text that
@@ -346,7 +399,7 @@ internal class MicCapture(
     /** Recording stopped with audio to transcribe: queue it behind earlier dictations. [note] goes with its text. */
     private fun transcribe(ticket: Ticket, pcm: ShortArray, count: Int, note: String?) = main.post {
         if (active === ticket) active = null
-        if (ticket.cancelled) { publish(current()); return@post }
+        if (ticket.cancelled) { publish(current()); syncForeground(); return@post }
         queue.addLast(ticket)
         publish(current())
         transcriber.execute {
@@ -355,6 +408,7 @@ internal class MicCapture(
             try {
                 if (ticket.cancelled) return@execute
                 val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
+                Log.d(LOG_TAG, "decode ($place, job=${ticket.job}) textChars=${heard.text?.length ?: -1} note=${heard.note}")
                 ticket.spent = recognizer.spent(ticket.job)
                 if (ticket.cancelled) return@execute
                 // Labs › Automatic listens for the language: formatted and inserted in the language it was written in.
@@ -405,7 +459,6 @@ internal class MicCapture(
         var count = 0
         var voiced = 0
         val edges = SpeechEdges(rate)
-        var lastUpdate = 0L
         var recordingStarted = 0L
         val silence = Silenced(rate)
         var silenced = false
@@ -466,12 +519,8 @@ internal class MicCapture(
                 if (rms > .004) voiced += n
                 edges.block(count, n, rms > .004)
                 count += n
-                if (heardFrom < count) recognizer.onPcm(pcm, heardFrom, count - heardFrom, ticket.options)
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastUpdate >= 75) {
-                    lastUpdate = now
-                    main.post { if (active === ticket && phase == SpeechPhase.Listening) meter(rms.toFloat()) }
-                }
+                if (heardFrom < count) recognizer.onPcm(pcm, heardFrom, count - heardFrom, ticket.options, ticket.job)
+                latestLevel = rms.toFloat()
             }
         } finally {
             try {

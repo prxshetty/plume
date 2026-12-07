@@ -1,7 +1,7 @@
 package ly.anoma.hex.speech
 
 /** How a model can stream while audio is still arriving. */
-internal enum class StreamKind { None, CacheAware, Buffered }
+internal enum class StreamKind { None, CacheAware }
 
 /** A model the user can pick in Settings › Dictation › Speech model. The fields below are all the app shows, so a row
  * answers size, accuracy and language without opening a benchmark. */
@@ -22,12 +22,11 @@ internal enum class DictationModel(
     WhisperBase("Whisper base", "ggml Q5_1", "60 MB", "10.53%", "Multilingual", ModelStore.base, Engine.Standard),
     WhisperSmall("Whisper small", "ggml Q5_1", "190 MB", "5.26%", "Multilingual", ModelStore.small, Engine.Standard, true),
     Parakeet("Parakeet 110M", "TDT-CTC Q8_0", "135 MB", "0.00%", "English", ModelStore.english, Engine.English),
-    NemotronStream("Nemotron Speech", "cache-aware RNN-T", "730 MB", "2.31%", "English",
+    // Parakeet Unified's buffered streaming has no cache: small chunks recompute the whole left context, which is
+    // far slower on a phone than Nemotron's cache-aware stream. Plain Parakeet (above) stays for offline dictation.
+    NemotronStream("Nemotron streaming", "cache-aware RNN-T", "730 MB", "2.31%", "English",
         ModelStore.nemotronStream, Engine.English, stream = StreamKind.CacheAware,
-        latencyMs = listOf(80, 480, 1040)),
-    ParakeetUnified("Parakeet Unified", "buffered RNN-T", "731 MB", "1.64%", "English",
-        ModelStore.parakeetUnified, Engine.English, stream = StreamKind.Buffered,
-        latencyMs = listOf(160, 320, 1120));
+        latencyMs = listOf(80, 480, 1040));
 
     /** Whether this model is ready to use: the bundled one always is, the others need a verified download. */
     fun installed(context: android.content.Context) = store?.verified(context) != null
@@ -36,6 +35,10 @@ internal enum class DictationModel(
     fun latencyIndex(index: Int) = index.coerceIn(0, (latencyMs.size - 1).coerceAtLeast(0))
 
     companion object {
-        fun matching(name: String?) = entries.firstOrNull { it.name == name } ?: WhisperSmall
+        /** An install saved with the removed Parakeet streaming model keeps streaming, on Nemotron. */
+        fun matching(name: String?) = when (name) {
+            "ParakeetUnified" -> NemotronStream
+            else -> entries.firstOrNull { it.name == name } ?: WhisperSmall
+        }
     }
 }

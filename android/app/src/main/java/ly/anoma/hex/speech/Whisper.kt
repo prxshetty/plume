@@ -3,15 +3,19 @@ package ly.anoma.hex.speech
 import android.app.ActivityManager
 import android.content.Context
 import android.content.res.AssetManager
+import android.os.SystemClock
 import android.util.Log
 import ly.anoma.hex.BuildConfig
 import ly.anoma.hex.typing.TypingModel
 import java.io.File
 import java.nio.ShortBuffer
 import java.time.LocalDate
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** A dictation's text (null when it failed), the note that goes with it, if any, and the language Labs › Automatic listens
@@ -22,12 +26,18 @@ internal interface Recognizer {
     /** Loads the model [options] dictate with ahead of a dictation, while it records (on the transcription thread).
      * Returns whether it read a model, false when the one it needs was already loaded. */
     fun prepare(options: SpeechOptions): Boolean = false
-    /** Unmuted PCM arriving while the microphone is open; streaming recognizers feed it as it comes. */
-    fun onPcm(pcm: ShortArray, from: Int, count: Int, options: SpeechOptions) {}
+    /** Unmuted PCM arriving while the microphone is open; streaming recognizers feed it as it comes. [job] tags the
+     * rolling snapshot so a UI only shows text from its own dictation. */
+    fun onPcm(pcm: ShortArray, from: Int, count: Int, options: SpeechOptions, job: Long) {}
     /** [job] names this decode, so [abort] can stop it. */
     fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long = 0): Heard
     /** Stops [job]'s decode, from any thread, if it is running: the person discarded it. */
     fun abort(job: Long) {}
+    /** The person edited the live provisional text: remember where the stream was cut so only the words said after
+     * that point go in at ✓. */
+    fun cut(published: String) {}
+    /** Frees any thread the recognizer owns when its host goes away. */
+    fun close() {}
     /** [job]'s decode times for Labs › Diagnostics, once it has run; null for another or none. */
     fun spent(job: Long): SpeechModel.Spent? = null
 }
@@ -35,71 +45,192 @@ internal interface Recognizer {
 /** Shown when a shortage of memory sent an English dictation to today's model; at most once a day. */
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
-internal class LocalSpeech(private val app: Context) : Recognizer {
+/** The final text of a streaming dictation. Finalize normally puts everything in the committed half, but an early
+ * stable-prefix commit can leave the rest of what was said in the tentative half: keep the whole thing. */
+internal fun streamingFinalText(bytes: ByteArray?): String {
+    if (bytes == null) return ""
+    val (committed, tentative) = splitStreamText(bytes)
+    return (committed + tentative).trim()
+}
+
+/** What a dictation that was cut short still owes the field: whatever the final text adds after the raw prefix that
+ * was already published. A longest common prefix tolerates the model revising its tentative tail. */
+internal fun transcriptAfterPrefix(text: String, published: String): String {
+    if (published.isEmpty()) return text
+    val limit = minOf(text.length, published.length)
+    var same = 0
+    while (same < limit && text[same] == published[same]) same++
+    return text.substring(same).trimStart()
+}
+
+internal class LocalSpeech(private val app: Context, private val place: DictationPlace) : Recognizer {
     @Volatile private var streaming = false
     private var streamHandle = 0L
-    private var streamJob = 0L
-    private val streamReady = CountDownLatch(1)
+    private var nativeSession = 0L
+    /** Set as soon as prepare opened the stream. The microphone thread must never block waiting for a model load. */
+    @Volatile private var streamReadyFlag = false
     private val streamLock = Any()
     private val chunk = ShortBuffer.allocate(3200) // 200 ms at 16 kHz
+    /** Feeds, finalize and abort all run here, in order, off the microphone thread. Nothing is discarded: the model's
+     * state is sequential, so a dropped chunk would be missing from the final transcript. A backlog past [MAX_BACKLOG]
+     * ends streaming instead, leaving ✓ to decode the whole recorded clip. */
+    private val feeder = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+        LinkedBlockingQueue<Runnable>(), { Thread(it, "Hex stream feed") })
+    private var feedFailures = 0
+    private var lastPublishAt = 0L
+    private var lastPublished = ""
+    /** Where a live span was detached by an edit: only what was said after it goes in at ✓. */
+    /** Raw transcript already published to the field; the final decode only adds what follows its common prefix. */
+    @Volatile private var publishedRaw = ""
 
     override fun prepare(options: SpeechOptions): Boolean {
+        val wasStreaming = streaming
+        // LiveTranscript is tagged with MicCapture's ticket job, not the native session's nanoTime value.
+        val oldJob = LiveTranscript.job.value
         synchronized(streamLock) { chunk.clear() }
+        streamReadyFlag = false
+        feedFailures = 0
+        lastPublishAt = 0L
+        lastPublished = ""
+        publishedRaw = ""
         val loaded = SpeechModel.prepare(app, options.model)
         streamHandle = SpeechModel.englishHandle()
-        streamJob = System.nanoTime()
+        nativeSession = System.nanoTime()
         val kind = when (options.model.stream) {
             StreamKind.CacheAware -> 1
-            StreamKind.Buffered -> 2
             StreamKind.None -> 0
         }
-        streaming = kind != 0 && streamHandle != 0L &&
-            Parakeet.streamBegin(streamHandle, kind, options.latency, options.recognitionHints.toTypedArray(), streamJob)
-        if (!streaming) LiveTranscript.text.value = ""
-        streamReady.countDown()
+        streaming = kind != 0 && streamHandle != 0L && synchronized(streamLock) {
+            Parakeet.streamBegin(streamHandle, kind, options.latency, options.recognitionHints.toTypedArray(), nativeSession)
+        }
+        streamReadyFlag = streaming
+        Log.d("HexSpeech", "prepare ($place): model=${options.model} kind=$kind handle=$streamHandle streaming=$streaming latency=${options.latency}")
+        if (!streaming) {
+            // Don't clear live text another recognizer published: the model session is shared with the keyboard.
+            if (wasStreaming) LiveTranscript.clear(oldJob)
+            // A failed begin is otherwise indistinguishable from "this model doesn't stream" in the UI.
+            if (kind != 0) Log.w("HexSpeech", "streamBegin failed: kind=$kind handle=$streamHandle model=${options.model}")
+        }
         return loaded
     }
 
-    override fun onPcm(pcm: ShortArray, from: Int, count: Int, options: SpeechOptions) {
-        if (!streaming) return
-        if (!streamReady.await(3, TimeUnit.SECONDS)) return
-        synchronized(streamLock) {
+    override fun onPcm(pcm: ShortArray, from: Int, count: Int, options: SpeechOptions, job: Long) {
+        // [job] is MicCapture's ticket number; [nativeSession] is the JNI handle's job. They are different spaces.
+        if (!streaming || !streamReadyFlag) return
+        val session = nativeSession
+        val samples = synchronized(streamLock) {
             for (i in from until from + count) chunk.put(pcm[i])
-            if (chunk.position() >= chunk.capacity()) {
+            if (chunk.position() < chunk.capacity()) null else {
                 chunk.flip()
-                val samples = ShortArray(chunk.remaining())
-                chunk.get(samples)
+                val copy = ShortArray(chunk.remaining())
+                chunk.get(copy)
                 chunk.clear()
-                try {
-                    Parakeet.streamFeed(streamHandle, samples, samples.size)?.let { bytes ->
-                        val (committed, tentative) = Parakeet.split(bytes)
-                        LiveTranscript.text.value = committed + tentative
-                    }
-                } catch (_: Throwable) {}
+                copy
             }
+        } ?: return
+        if (feeder.queue.size >= MAX_BACKLOG) {
+            stopStreaming("feed backlog ${feeder.queue.size}")
+            return
+        }
+        feeder.execute { feed(job, session, samples) }
+    }
+
+    /** One native feed, on the feed thread. Keeps the recorder loop free to post the waveform every 75 ms.
+     * [session] identifies the native stream this chunk belongs to; a queued feed from a previous dictation is
+     * skipped rather than fed into the next one's model. */
+    private fun feed(job: Long, session: Long, samples: ShortArray) {
+        if (session != nativeSession || !streaming) return
+        val bytes = try {
+            synchronized(streamLock) { Parakeet.streamFeed(streamHandle, samples, samples.size) }
+        } catch (e: Throwable) {
+            feedFailures++
+            Log.w("HexSpeech", "streamFeed failed ($place, $feedFailures): ${e.javaClass.simpleName}")
+            if (feedFailures >= MAX_FEED_FAILURES) stopStreaming("$feedFailures failed feeds")
+            return
+        }
+        feedFailures = 0
+        bytes ?: return
+        val (committed, tentative) = splitStreamText(bytes)
+        val text = committed + tentative
+        // Identical snapshots need no rewrite, and a person reads slower than 200 ms of audio.
+        val now = SystemClock.elapsedRealtime()
+        if (text != lastPublished && now - lastPublishAt >= PUBLISH_MS) {
+            lastPublished = text
+            lastPublishAt = now
+            LiveTranscript.publish(job, place, text, committed)
         }
     }
 
+    /** Ends streaming. Queued feeds still run before the abort; ✓ then decodes the whole clip offline. */
+    private fun stopStreaming(reason: String) {
+        if (!streaming) return
+        Log.w("HexSpeech", "stopping stream ($place): $reason")
+        streaming = false
+        streamReadyFlag = false
+        feeder.execute {
+            try { synchronized(streamLock) { Parakeet.streamAbort(streamHandle, nativeSession) } }
+            catch (_: Throwable) {}
+        }
+        LiveTranscript.clear(LiveTranscript.job.value)
+    }
+
+    /** The keyboard cut the live span at [published] (Enter, an edit, or a hide). The final answer only owes the
+     * field what the model adds after that raw text. */
+    override fun cut(published: String) { publishedRaw = published }
+
+    private fun afterCut(text: String) = transcriptAfterPrefix(text, publishedRaw)
+
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         if (streaming) {
-            val bytes = try { Parakeet.streamFinalize(streamHandle) } catch (_: Throwable) { null }
+            // Finalize on the feed thread: any queued 200 ms chunks must reach the model before it is finalized.
+            val future: Future<ByteArray?> = feeder.submit(Callable {
+                try {
+                    synchronized(streamLock) { Parakeet.streamFinalize(streamHandle) }
+                } catch (e: Throwable) {
+                    Log.w("HexSpeech", "streamFinalize failed ($place): ${e.javaClass.simpleName}")
+                    null
+                }
+            })
+            val bytes = try {
+                future.get(FINALIZE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (e: Throwable) {
+                Log.w("HexSpeech", "streamFinalize timed out ($place): ${e.javaClass.simpleName}")
+                stopStreaming("finalize timeout")
+                null
+            }
             streaming = false
-            LiveTranscript.text.value = ""
-            return Heard(bytes?.let { Parakeet.split(it).first }?.trim())
+            streamReadyFlag = false
+            LiveTranscript.clear(job)
+            val text = afterCut(streamingFinalText(bytes))
+            Log.d("HexSpeech", "finalize ($place): bytes=${bytes?.size ?: -1} chars=${text.length} publishedChars=${publishedRaw.length}")
+            return Heard(text)
         }
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
+        Log.d("HexSpeech", "offline decode ($place, ${options.model}): chars=${decoded.text?.length ?: -1}")
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
             decoded.choice?.takeIf { it.probabilities != null }?.language)
     }
     override fun abort(job: Long) {
         if (streaming) {
-            try { Parakeet.streamAbort(streamHandle, streamJob) } catch (_: Throwable) {}
             streaming = false
-            LiveTranscript.text.value = ""
+            streamReadyFlag = false
+            feeder.execute {
+                try { synchronized(streamLock) { Parakeet.streamAbort(streamHandle, nativeSession) } }
+                catch (_: Throwable) {}
+            }
+            LiveTranscript.clear(job)
         }
         SpeechModel.abort(job)
     }
     override fun spent(job: Long) = SpeechModel.spent(job)
+    override fun close() { feeder.shutdownNow() }
+
+    private companion object {
+        const val PUBLISH_MS = 250L
+        const val MAX_FEED_FAILURES = 5
+        const val MAX_BACKLOG = 40
+        const val FINALIZE_TIMEOUT_MS = 10_000L
+    }
 
     private fun lowMemoryNoteDue(): Boolean {
         val prefs = app.getSharedPreferences("speech", Context.MODE_PRIVATE)

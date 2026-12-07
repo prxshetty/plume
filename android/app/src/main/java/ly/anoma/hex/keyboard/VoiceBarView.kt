@@ -108,6 +108,12 @@ internal class VoiceBarView(context: Context, private val tap: () -> Unit, priva
         spinner.visibility = if (phase == SpeechPhase.Transcribing) VISIBLE else GONE
     }
 
+    /** The rolling streaming transcript while the bar records. The phase sets the line again on the next status. */
+    fun live(message: String) {
+        statusText.text = message
+        statusText.contentDescription = message
+    }
+
     fun setLevel(value: Float) = scope.push(value)
 
     private fun icon(res: Int) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(ink) }

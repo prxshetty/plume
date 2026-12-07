@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A dictation keeps a microphone-type foreground service: Android 14 suspends the mic of a background app,
+         so an IME that merely hides its view would record silence until the keyboard came back. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Whether the phone's network charges for data (unmetered Wi-Fi or not), so the speech model waits for Wi-Fi
          unless the person chooses mobile data. Hex asks for nothing else about the network. -->
@@ -59,6 +63,10 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method" />
         </service>
+        <!-- Microphone access while a dictation is in flight, including when the keyboard is hidden or another app
+             is in front. Not exported: only Hex's own MicCapture starts and stops it. -->
+        <service android:name=".speech.DictationForegroundService" android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- Labs › Dictate from Quick Settings. Off in the manifest: the Labs switch enables the tile service, so with the
              lab off Android offers no Hex tile. The sheet is Hex's own (not exported), in a task of its own so it opens
              over the app in front rather than bringing Hex forward, and kept out of Recents. -->

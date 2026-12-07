@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        capture = MicCapture(applicationContext, LocalSpeech(applicationContext), DictationPlace.Home,
+        capture = MicCapture(applicationContext, LocalSpeech(applicationContext, DictationPlace.Home), DictationPlace.Home,
             // Home's Dictate bar too: onStop cancels, so the screen mustn't sleep mid-dictation.
             update = { next, reason -> phase = next; notice = speechNote(reason); window.keepAwake(next) },
             meter = {}, insert = { text, _, _, _, _ -> transcript = text })
@@ -119,7 +119,6 @@ class MainActivity : ComponentActivity() {
         ModelStore.small.refresh(this)
         ModelStore.english.refresh(this)
         ModelStore.nemotronStream.refresh(this)
-        ModelStore.parakeetUnified.refresh(this)
         setContent {
             HexTheme {
                 BackHandler(page == 2) { go(1) }

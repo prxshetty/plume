@@ -89,7 +89,7 @@ class SpeechRequestActivity : Activity(), OfflineScreen {
         window.setDecorFitsSystemWindows(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         bar = VoiceBarView(this, ::primary, cancel = { close(sound = true) }).apply { isClickable = true }
-        capture = MicCapture(applicationContext, LocalSpeech(applicationContext), DictationPlace.SpeechRequest,
+        capture = MicCapture(applicationContext, LocalSpeech(applicationContext, DictationPlace.SpeechRequest), DictationPlace.SpeechRequest,
             update = ::status, meter = { bar.setLevel(it) }, insert = { text, _, _, _, _ -> answer(text) })
         // A tap outside the bar returns nothing, as Back does.
         setContentView(FrameLayout(this).apply {
