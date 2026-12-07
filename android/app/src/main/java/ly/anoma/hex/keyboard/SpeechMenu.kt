@@ -83,7 +83,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     fun askClosed() { dismissAskPopup() }
 
     private fun dismissAskPopup() {
-        askPopup?.let { removeView(it) }
+        askPopup?.let { overlay.remove(it) }
         askPopup = null
     }
 
@@ -164,7 +164,6 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         val items = result?.items.orEmpty()
         if (changed) header(s(R.string.ask_changed))
         if (items.size > 1) {
-            header(s(R.string.ask_options_title))
             items.forEach { item ->
                 val text = item.text ?: return@forEach
                 resultCard(text) {
@@ -173,7 +172,6 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 }
             }
         } else {
-            header(s(R.string.ask_answer_title))
             val text = items.firstOrNull()?.text.orEmpty()
             resultCard(text) { if (ime.insertAskText(text)) close() }
         }
@@ -234,9 +232,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         val w = dp(104)
         val left = (r.centerX() - w / 2).coerceIn(dp(8), maxOf(dp(8), width - w - dp(8)))
         val top = (r.top - dp(50)).coerceAtLeast(0)
-        addView(popup, FrameLayout.LayoutParams(w, dp(44)).apply {
+        popup.layoutParams = FrameLayout.LayoutParams(w, dp(44)).apply {
             leftMargin = left; topMargin = top
-        })
+        }
+        overlay.add(popup)
         askPopup = popup
     }
 
