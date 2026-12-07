@@ -101,6 +101,14 @@ internal val Style.label get() = when (this) {
     Style.Verbatim -> R.string.style_verbatim
 }
 
+/** A short description of what the style does to the transcript. */
+internal val Style.detail get() = when (this) {
+    Style.Polished -> R.string.style_polished_detail
+    Style.Casual -> R.string.style_casual_detail
+    Style.Notes -> R.string.style_notes_detail
+    Style.Verbatim -> R.string.style_verbatim_detail
+}
+
 /** A Settings › Keyboard › Height step's name, as Gboard names its keyboard heights. */
 internal val KeyboardHeight.label get() = when (this) {
     KeyboardHeight.ExtraShort -> R.string.keyboard_height_extra_short
@@ -795,7 +803,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     Page.Styles -> Card {
                         Style.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
+                            Entry(stringResource(it.label), stringResource(it.detail),
+                                value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
                         }
                     }
                     Page.SpeechModel -> {
