@@ -543,7 +543,7 @@ class HexKeyboard : InputMethodService() {
             onStatus = { status ->
                 if (status == null) view?.notice(null) else view?.notice(StripNotice(status,
                     getString(R.string.ask_cancel), { askRunner.cancel(); view?.notice(null) },
-                    { askRunner.cancel(); view?.notice(null) }, shimmer = true))
+                    { askRunner.cancel(); view?.notice(null) }, orb = true))
             },
             onDone = { outcome ->
                 view?.notice(null)

@@ -7,7 +7,6 @@ import android.media.AudioManager
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -38,7 +37,6 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private var result: AskOutcome.Reply? = null
     private var changed = false
     private var direct = false
-    private var askPopup: View? = null
     private val prefs get() = ime.preferences
     init { addView(body); isFillViewport = true }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).roundToInt()
@@ -78,15 +76,9 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         this.direct = true; result = next; changed = false; show(Page.Reply)
     }
     /** The menu closed; the request is cancelled by KeyboardView. */
-    fun askClosed() { dismissAskPopup() }
-
-    private fun dismissAskPopup() {
-        askPopup?.let { body.removeView(it) }
-        askPopup = null
-    }
+    fun askClosed() = Unit
 
     private fun show(next: Page) {
-        dismissAskPopup()
         // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
         val again = next == Page.Clipboard && page == Page.Clipboard
         page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
@@ -155,6 +147,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         row(s(R.string.ask_settings), s(R.string.keyboard_menu_arrow)) { close(); ime.openAskSettings() }
+        header(s(R.string.ask_slide_hint))
     }
 
     /** Several parts mean reply options; one part means an answer. Every row does what its right-hand label says. */
@@ -188,12 +181,23 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density
                 setColor(context.getColor(R.color.key))
             }
-            setOnClickListener { dismissAskPopup(); tap(context, ime.feedback.haptics, Tap.Press); action() }
-            setOnLongClickListener {
-                dismissAskPopup()
-                tap(context, ime.feedback.haptics, Tap.Press)
-                showRegeneratePopup(this)
-                true
+            setOnClickListener { tap(context, ime.feedback.haptics, Tap.Press); action() }
+        }
+        // Sliding a reply left regenerates; a plain tap still applies it.
+        var downX = 0f
+        var slid = false
+        card.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; slid = false; false }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!slid && e.x - downX < -dp(36)) {
+                        slid = true
+                        tap(context, ime.feedback.haptics, Tap.Press)
+                        close(); ime.askNow()
+                        true
+                    } else false
+                }
+                else -> false
             }
         }
         card.addView(TextView(context).apply {
@@ -206,32 +210,6 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         })
     }
 
-    /** The same callout shape as a held key's pop-up, with Regenerate as its one option. */
-    private fun showRegeneratePopup(card: View) {
-        val popup = TextView(context).apply {
-            text = s(R.string.ask_regenerate); gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(500); includeFontPadding = false
-            setTextColor(context.getColor(R.color.ink))
-            minHeight = dp(44)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            isFocusable = true
-            background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat(); setColor(context.getColor(R.color.sheet))
-                setStroke(dp(1), context.getColor(R.color.rule))
-            }
-            setOnClickListener {
-                dismissAskPopup()
-                tap(context, ime.feedback.haptics, Tap.Press)
-                close(); ime.askNow()
-            }
-        }
-        // Inline above the held card: no overlay, so it cannot hit ScrollView's one-child rule and is always in view.
-        val at = body.indexOfChild(card).coerceAtLeast(0)
-        body.addView(popup, at, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            marginStart = dp(12); marginEnd = dp(12); topMargin = dp(4)
-        })
-        askPopup = popup
-    }
 
     /** An image result uses Android's content-commit route where the editor accepts it. */
     private fun insertImage(uri: android.net.Uri, label: String) {

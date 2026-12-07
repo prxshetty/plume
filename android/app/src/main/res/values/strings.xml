@@ -179,6 +179,7 @@
     <string name="ask_failed_empty_field">Type what you want first.</string>
     <string name="ask_failed_needs_context">Type something, or turn on Screen context.</string>
     <string name="ask_regenerate">Regenerate</string>
+    <string name="ask_slide_hint">Slide a reply left to regenerate it.</string>
     <string name="ask_failed_picture">Couldn’t take a picture of this app. Try again.</string>
     <string name="ask_failed_busy">A reply is already on its way.</string>
     <string name="ask_failed_cleartext">Plain HTTP only works for a model on this phone (localhost or 127.0.0.1). Use an https address for anything else.</string>

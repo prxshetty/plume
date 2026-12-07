@@ -71,13 +71,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // Keyboard tools): emoji, paste, Hex's Keyboard settings and undo of the last autocorrection.
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
-    private val askShimmer = PixelShimmer(context)
+    private val askOrb = DottedOrb(context)
     private val toolAsk = FrameLayout(context).apply {
         isFocusable = true; contentDescription = context.getString(R.string.keyboard_tool_ask)
         addView(View(context).apply {
             isDuplicateParentStateEnabled = true; background = pressable(android.graphics.Color.TRANSPARENT)
         }, LayoutParams(pill, pill, Gravity.CENTER))
-        addView(askShimmer, LayoutParams(dp(19), dp(19), Gravity.CENTER))
+        addView(askOrb, LayoutParams(dp(19), dp(19), Gravity.CENTER))
         setOnClickListener { host.flushRollover(); ime.askNow() }
     }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
@@ -97,7 +97,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // A dismissible line in the hint's place (Hex Preview's update): it goes for this field once typing starts.
     private val noticeRow = LinearLayout(context)
     private val noticeText = TextView(context)
-    private val shimmer = PixelShimmer(context)
+    private val busyOrb = DottedOrb(context, animated = true)
     private val noticeClose = FrameLayout(context)
     private var notice: StripNotice? = null
     // Labs › Keyboard › Offer what I just copied: the text copied in the last 2 minutes, once, in the tools' place.
@@ -165,8 +165,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             addView(icon(R.drawable.ic_cancel), LayoutParams(dp(16), dp(16), Gravity.CENTER))
             setOnClickListener { notice?.let { notice = null; update(); it.dismiss() } }
         }
-        noticeRow.addView(shimmer, LinearLayout.LayoutParams(dp(20), -1).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = dp(6) })
-        shimmer.visibility = GONE
+        noticeRow.addView(busyOrb, LinearLayout.LayoutParams(dp(20), -1).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = dp(6) })
+        busyOrb.visibility = GONE
         noticeRow.addView(noticeText, LinearLayout.LayoutParams(0, -1, 1f))
         noticeRow.addView(noticeClose, LinearLayout.LayoutParams(dp(40), -1))
         noticeRow.visibility = GONE
@@ -409,8 +409,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         this.notice = notice
         noticeText.text = notice?.text; noticeText.contentDescription = notice?.text
         noticeClose.contentDescription = notice?.dismissLabel
-        shimmer.visibility = if (notice?.shimmer == true) VISIBLE else GONE
-        shimmer.running(notice?.shimmer == true)
+        busyOrb.visibility = if (notice?.orb == true) VISIBLE else GONE
+        busyOrb.running(notice?.orb == true)
         update()
     }
     /** Android's inline autofill suggestions in the slots' place: the service's own views, in its
@@ -498,7 +498,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         slotRow.visibility = if (show) VISIBLE else GONE
         toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
         toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
-        toolAsk.visibility = if (askHere && notice?.shimmer != true) VISIBLE else GONE
+        toolAsk.visibility = if (askHere && notice?.orb != true) VISIBLE else GONE
         toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
         toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
         toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
@@ -509,7 +509,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             else -> R.string.keyboard_menu_open
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
-        askShimmer.running(toolAsk.visibility == VISIBLE)
+        askOrb.running(toolAsk.visibility == VISIBLE)
     }
     /** The copy chip shows [fresh] (or goes), and goes by itself once the copy is 2 minutes old. */
     private fun showCopy(fresh: CopiedText?) {
