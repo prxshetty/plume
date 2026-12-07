@@ -2,7 +2,6 @@ package ly.anoma.hex.ask
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AskClientTest {
@@ -20,15 +19,6 @@ class AskClientTest {
         assertEquals(emptyList<String>(), replyTexts("""{"error":{"message":"Invalid model"}}"""))
         assertEquals(emptyList<String>(), replyTexts("""{"choices":[{"message":{"content":""}}]}"""))
         assertEquals(emptyList<String>(), replyTexts("not json"))
-    }
-
-    @Test fun aFollowUpCarriesTheEarlierRepliesAndAsksForADifferentOne() {
-        val first = AskPrompt.messages("ask if 8 works", AskContext())
-        val second = askFollowUp(first, listOf("Yes, 8 works"))
-        assertEquals(4, second.size)
-        assertEquals("assistant", second[2].role)
-        assertEquals("Yes, 8 works", second[2].content)
-        assertTrue((second.last().content as String).contains("different alternative"))
     }
 
     @Test fun theEndpointsOwnErrorIsKeptShort() {

@@ -15,19 +15,18 @@ import ly.anoma.hex.keyboard.KeyboardMetrics
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
 
-/** The Hex menu's Ask page. The text in the app's field is the instruction; a reply replaces it only when the
- * person taps one of the candidates. Nothing leaves the phone until they tap Ask, and nothing is kept after the
- * menu closes. */
+/** The Hex menu's Ask page: what the feature does, the context it will use, and one Ask button. That button sends
+ * the text in the app's field straight to the endpoint; a reply replaces that text only when the person picks it. */
 internal class AskPage(private val context: Context, private val body: LinearLayout, private val ime: HexKeyboard,
                        private val redraw: () -> Unit, private val close: () -> Unit,
                        private val openSettings: () -> Unit, private val replace: (String, String, Boolean) -> Boolean) {
     private sealed interface State {
         data object Idle : State
         data object Unconfigured : State
-        data class Reading(val picture: Boolean) : State
-        data class Sending(val answered: Int) : State
+        data object Reading : State
+        data object Sending : State
         data class Failed(val reason: String, val detail: String?) : State
-        data class Done(val texts: List<String>) : State
+        data class Done(val text: String) : State
     }
 
     private val client = AskClient()
@@ -36,8 +35,6 @@ internal class AskPage(private val context: Context, private val body: LinearLay
     /** The exact text in the field when Ask was tapped, so a reply can replace only that much. */
     private var prompt = ""
     private var promptWasSelection = false
-    private var usedMode = AskScreenMode.Off
-    private var replaceNote: String? = null
     private val density = context.resources.displayMetrics.density
     private fun dp(n: Float) = (density * n).roundToInt()
     private fun s(id: Int) = context.getString(id)
@@ -46,7 +43,7 @@ internal class AskPage(private val context: Context, private val body: LinearLay
     fun begin() {
         client.cancel()
         open = true
-        replaceNote = null
+        prompt = ""
         state = if (ime.ask.ready) State.Idle else State.Unconfigured
     }
 
@@ -55,7 +52,6 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         open = false
         client.cancel()
         prompt = ""
-        replaceNote = null
         state = State.Idle
     }
 
@@ -63,10 +59,10 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         when (val current = state) {
             State.Unconfigured -> unconfigured()
             State.Idle -> idle()
-            is State.Reading -> busy(if (current.picture) s(R.string.ask_picture_busy) else s(R.string.ask_reading))
-            is State.Sending -> busy(context.getString(R.string.ask_sending_progress, current.answered, ASK_CANDIDATES))
+            State.Reading -> busy(s(R.string.ask_reading))
+            State.Sending -> busy(s(R.string.ask_sending))
             is State.Failed -> failed(current)
-            is State.Done -> done(current.texts)
+            is State.Done -> done(current.text)
         }
     }
 
@@ -81,42 +77,29 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         body.addView(primary(s(R.string.ask_open_settings)) { openSettings() }, buttonParams())
     }
 
+    /** The context toggles live in the Hex menu; here the page only says what is in force. */
+    private fun effectiveMode() = if (ScreenReader.enabled(context)) ime.ask.screenMode else AskScreenMode.Off
+
     private fun idle() {
         intro()
-        modeRow()
         val mode = effectiveMode()
-        val sent = s(when (mode) {
+        body.addView(label(context.getString(R.string.ask_screen_mode, s(mode.label)), 14f, 500, R.color.ink, 1).apply {
+            setPadding(dp(16f), dp(8f), dp(16f), dp(2f))
+        }, LinearLayout.LayoutParams(-1, -2))
+        body.addView(label(s(when (mode) {
             AskScreenMode.Off -> R.string.ask_sent_text
             AskScreenMode.Text -> R.string.ask_sent_screen
             AskScreenMode.Picture -> R.string.ask_sent_picture
-        })
-        body.addView(label(sent, 13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
-            setPadding(dp(16f), dp(6f), dp(16f), dp(4f))
+        }), 13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
+            setPadding(dp(16f), 0, dp(16f), dp(6f))
         }, LinearLayout.LayoutParams(-1, -2))
-        if (mode != AskScreenMode.Off) {
-            body.addView(label(s(if (ime.ask.emptySuggests) R.string.ask_empty_suggests else R.string.ask_empty_nothing),
-                13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
+        if (mode != AskScreenMode.Off && ime.ask.emptySuggests) {
+            body.addView(label(s(R.string.ask_empty_suggests), 13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
                 setPadding(dp(16f), 0, dp(16f), dp(4f))
             }, LinearLayout.LayoutParams(-1, -2))
         }
         body.addView(primary(s(R.string.ask_go)) { draft() }, buttonParams())
         body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
-    }
-
-    /** If Android's grant is off, there is nothing to show for Text or Picture. */
-    private fun effectiveMode() = if (ScreenReader.enabled(context)) ime.ask.screenMode else AskScreenMode.Off
-
-    private fun modeRow() {
-        if (!ScreenReader.enabled(context)) {
-            body.addView(label(s(R.string.ask_screen_needs_permission), 13f, 500, R.color.quiet, Int.MAX_VALUE).apply {
-                setPadding(dp(16f), dp(6f), dp(16f), dp(2f))
-            }, LinearLayout.LayoutParams(-1, -2))
-            return
-        }
-        val mode = ime.ask.screenMode
-        body.addView(action(context.getString(R.string.ask_screen_mode, s(mode.label))) {
-            ime.ask.cycleScreenMode(); redraw()
-        }, actionParams().apply { topMargin = dp(6f) })
     }
 
     private fun draft() {
@@ -127,24 +110,22 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         val before = ic.getTextBeforeCursor(4_000, 0)?.toString().orEmpty()
         promptWasSelection = !selected.isNullOrBlank()
         prompt = if (promptWasSelection) selected!! else before
-        val instruction = prompt.trim()
         val mode = effectiveMode()
-        if (instruction.isEmpty() && (mode == AskScreenMode.Off || !ime.ask.emptySuggests)) {
+        val typed = prompt.trim()
+        if (typed.isEmpty() && (mode == AskScreenMode.Off || !ime.ask.emptySuggests)) {
             state = State.Failed("empty-field", null); redraw(); return
         }
-        usedMode = mode
-        val words = instruction.ifEmpty { AskPrompt.DEFAULT_PROMPT }
+        val words = typed.ifEmpty { ime.ask.emptyPrompt.trim().ifEmpty { AskPrompt.DEFAULT_PROMPT } }
         when (mode) {
             AskScreenMode.Text -> {
-                state = State.Reading(picture = false); redraw()
-                ScreenReader.readText(context, ime.ask.maxScreenChars) { snapshot ->
+                state = State.Reading; redraw()
+                ScreenReader.readText(context) { snapshot ->
                     if (!open) return@readText
-                    if (snapshot == null) send(AskContext(), words)
-                    else send(AskContext(screen = snapshot.text, app = snapshot.appLabel), words)
+                    send(AskContext(screen = snapshot?.text, app = snapshot?.appLabel), words)
                 }
             }
             AskScreenMode.Picture -> {
-                state = State.Reading(picture = true); redraw()
+                state = State.Reading; redraw()
                 ScreenReader.readPicture(context, ime.ask.pictureSize) { url ->
                     if (!open) return@readPicture
                     if (url == null) { state = State.Failed("picture", null); redraw() }
@@ -157,23 +138,17 @@ internal class AskPage(private val context: Context, private val body: LinearLay
 
     private fun send(contextData: AskContext, words: String) {
         val messages = AskPrompt.messages(words, contextData)
-        state = State.Sending(0)
+        state = State.Sending
         redraw()
-        client.send(ime.ask, messages, useVision = usedMode == AskScreenMode.Picture,
-            onProgress = progress@{ answered, _ ->
-                if (!open) return@progress
-                state = State.Sending(answered); redraw()
-            },
-            onDone = done@{ outcome ->
-                if (!open) return@done
-                state = when (outcome) {
-                    is AskOutcome.Replies -> if (outcome.texts.isEmpty()) State.Failed("empty", null) else State.Done(outcome.texts)
-                    is AskOutcome.Failed -> State.Failed(outcome.reason, outcome.detail)
-                    AskOutcome.Cancelled -> State.Idle
-                }
-                replaceNote = if (outcome is AskOutcome.Replies && outcome.note == "partial") s(R.string.ask_partial) else null
-                redraw()
-            })
+        client.send(ime.ask, messages) done@{ outcome ->
+            if (!open) return@done
+            state = when (outcome) {
+                is AskOutcome.Reply -> State.Done(outcome.text)
+                is AskOutcome.Failed -> State.Failed(outcome.reason, outcome.detail)
+                AskOutcome.Cancelled -> State.Idle
+            }
+            redraw()
+        }
     }
 
     private fun busy(message: String) {
@@ -205,7 +180,7 @@ internal class AskPage(private val context: Context, private val body: LinearLay
             current.reason == "no-field" -> s(R.string.ask_failed_no_field)
             current.reason == "empty-field" -> s(R.string.ask_failed_empty_field)
             current.reason == "picture" -> s(R.string.ask_failed_picture)
-            current.reason == "busy" -> s(R.string.ask_failed_busy)
+            current.reason == "changed" -> s(R.string.ask_changed)
             current.reason == "cleartext" -> s(R.string.ask_failed_cleartext)
             current.reason.startsWith("http-") -> s(R.string.ask_failed_http)
             else -> s(R.string.ask_failed_unreachable)
@@ -225,19 +200,18 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
     }
 
-    /** A failed or finished request keeps the person's text; Retry asks again with the same instruction. */
+    /** A retry keeps the person's text; it asks again with the same instruction and context. */
     private fun retry() {
-        val words = prompt.trim().ifEmpty { AskPrompt.DEFAULT_PROMPT }
-        val mode = effectiveMode()
-        when (mode) {
+        val words = prompt.trim().ifEmpty { ime.ask.emptyPrompt.trim().ifEmpty { AskPrompt.DEFAULT_PROMPT } }
+        when (effectiveMode()) {
             AskScreenMode.Text -> {
-                state = State.Reading(picture = false); redraw()
-                ScreenReader.readText(context, ime.ask.maxScreenChars) { snapshot ->
+                state = State.Reading; redraw()
+                ScreenReader.readText(context) { snapshot ->
                     if (open) send(AskContext(screen = snapshot?.text, app = snapshot?.appLabel), words)
                 }
             }
             AskScreenMode.Picture -> {
-                state = State.Reading(picture = true); redraw()
+                state = State.Reading; redraw()
                 ScreenReader.readPicture(context, ime.ask.pictureSize) { url ->
                     if (!open) return@readPicture
                     if (url == null) { state = State.Failed("picture", null); redraw() }
@@ -248,36 +222,29 @@ internal class AskPage(private val context: Context, private val body: LinearLay
         }
     }
 
-    private fun done(texts: List<String>) {
-        replaceNote?.let {
-            body.addView(label(it, 13f, 500, R.color.quiet, Int.MAX_VALUE).apply {
-                setPadding(dp(16f), dp(10f), dp(16f), dp(2f))
-            }, LinearLayout.LayoutParams(-1, -2))
-        }
+    private fun done(text: String) {
         body.addView(label(s(R.string.ask_replies_hint), 13f, 450, R.color.quiet, Int.MAX_VALUE).apply {
             setPadding(dp(16f), dp(6f), dp(16f), dp(4f))
         }, LinearLayout.LayoutParams(-1, -2))
-        texts.forEachIndexed { index, text ->
-            body.addView(replyTile(text, index + 1), blockParams().apply { topMargin = dp(if (index == 0) 8f else 5f) })
-        }
-        body.addView(action(s(R.string.ask_try_again)) { retry() }, actionParams().apply { topMargin = dp(6f) })
+        body.addView(replyTile(text), blockParams().apply { topMargin = dp(8f) })
+        val buttons = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        buttons.addView(action(s(R.string.ask_try_again)) { retry() }, LinearLayout.LayoutParams(0, dp(48f), 1f))
+        buttons.addView(primary(s(R.string.ask_replace)) {
+            if (!replace(text, prompt, promptWasSelection)) {
+                state = State.Failed("changed", null); redraw()
+            } else close()
+        }, LinearLayout.LayoutParams(0, dp(48f), 1f))
+        body.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) })
         body.addView(action(s(R.string.ask_settings)) { openSettings() }, actionParams())
     }
 
-    private fun replyTile(text: String, number: Int) = TextView(context).apply {
-        this.text = context.getString(R.string.ask_reply_number, number, text)
+    private fun replyTile(text: String) = TextView(context).apply {
+        this.text = text
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); useInter(450); includeFontPadding = false
         setTextColor(color(R.color.ink)); setLineSpacing(0f, 1.1f)
         setTextIsSelectable(true)
         minHeight = dp(44f)
         setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
-        isFocusable = true
-        setOnClickListener {
-            if (!replace(text, prompt, promptWasSelection)) {
-                replaceNote = s(R.string.ask_changed)
-                redraw()
-            } else close()
-        }
         background = GradientDrawable().apply {
             cornerRadius = KeyboardMetrics.CORNER * density; setColor(color(R.color.key))
         }

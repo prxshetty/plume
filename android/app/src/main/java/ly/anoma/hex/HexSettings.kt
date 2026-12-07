@@ -173,11 +173,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var askEndpoint by remember { mutableStateOf(askPrefs.endpoint) }
     var askModel by remember { mutableStateOf(askPrefs.model) }
     var askKeyDraft by remember { mutableStateOf(askPrefs.apiKey) }
-    var askVision by remember { mutableStateOf(askPrefs.visionModel) }
     var askMode by remember { mutableStateOf(askPrefs.screenMode) }
     var askEmpty by remember { mutableStateOf(askPrefs.emptySuggests) }
+    var askEmptyPrompt by remember { mutableStateOf(askPrefs.emptyPrompt) }
     var askStrip by remember { mutableStateOf(askPrefs.showInStrip) }
-    var askMax by remember { mutableStateOf(askPrefs.maxScreenChars) }
     var askPicture by remember { mutableStateOf(askPrefs.pictureSize) }
     var screenGranted by remember { mutableStateOf(ScreenReader.enabled(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -788,6 +787,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Entry(stringResource(name), stringResource(keeps), titleLines = Int.MAX_VALUE, noteLines = Int.MAX_VALUE)
                             }
                         }
+                        Label(stringResource(R.string.ask_privacy), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Label(stringResource(R.string.ask_privacy_detail), size = 14, lines = Int.MAX_VALUE,
+                                mod = Modifier.padding(16.dp))
+                        }
                         Label(stringResource(R.string.settings_privacy_feedback), muted = true, size = 14, lines = Int.MAX_VALUE)
                         // Hex Preview's update check; Play builds have none.
                         stringResource(R.string.settings_privacy_updates).takeIf { it.isNotEmpty() }?.let {
@@ -819,20 +823,15 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                         if (!configured) Label(stringResource(R.string.ask_needs_setup), muted = true, size = 14, lines = Int.MAX_VALUE)
                         Card {
+                            // Field draws its own rule; adding Rule() between them gives a double border.
                             Field(stringResource(R.string.ask_endpoint), askEndpoint, stringResource(R.string.ask_endpoint_hint)) {
                                 askEndpoint = it; askPrefs.endpoint = it
                             }
-                            Rule()
                             Field(stringResource(R.string.ask_model), askModel, stringResource(R.string.ask_model_hint)) {
                                 askModel = it; askPrefs.model = it
                             }
-                            Rule()
                             Field(stringResource(R.string.ask_key), askKeyDraft, stringResource(R.string.ask_key_hint), password = true) {
                                 askKeyDraft = it; askPrefs.apiKey = it
-                            }
-                            Rule()
-                            Field(stringResource(R.string.ask_vision_model), askVision, stringResource(R.string.ask_vision_hint)) {
-                                askVision = it; askPrefs.visionModel = it
                             }
                         }
                         Label(stringResource(R.string.ask_screen), muted = true, size = 14, lines = Int.MAX_VALUE)
@@ -846,10 +845,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     value = stringResource(askMode.label),
                                     action = { askMode = next(AskScreenMode.entries, askMode); askPrefs.screenMode = askMode })
                                 Rule()
-                                Entry(stringResource(R.string.ask_max_screen), stringResource(R.string.ask_max_screen_detail),
-                                    value = askMax.toString(),
-                                    action = { askMax = next(listOf(2_000, 4_000, 6_000, 8_000), askMax); askPrefs.maxScreenChars = askMax })
-                                Rule()
                                 Entry(stringResource(R.string.ask_picture_size), stringResource(R.string.ask_picture_size_detail),
                                     value = sizeLabel,
                                     action = { askPicture = next(sizes, askPicture); askPrefs.pictureSize = askPicture })
@@ -858,17 +853,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Label(stringResource(R.string.ask_empty_title), muted = true, size = 14, lines = Int.MAX_VALUE)
                         Card {
                             Toggle(stringResource(R.string.ask_empty_suggest), stringResource(R.string.ask_empty_suggest_detail),
-                                askEmpty, enabled = askMode != AskScreenMode.Off, noteLines = Int.MAX_VALUE) { on ->
-                                askEmpty = on; askPrefs.emptySuggests = on
+                                askEmpty, noteLines = Int.MAX_VALUE) { on -> askEmpty = on; askPrefs.emptySuggests = on }
+                            Rule()
+                            Field(stringResource(R.string.ask_empty_prompt), askEmptyPrompt, stringResource(R.string.ask_empty_prompt_hint)) {
+                                askEmptyPrompt = it; askPrefs.emptyPrompt = it
                             }
-                            if (askMode == AskScreenMode.Off)
-                                Label(stringResource(R.string.ask_empty_off_note), muted = true, size = 13,
-                                    lines = Int.MAX_VALUE, mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
-                        }
-                        Label(stringResource(R.string.ask_privacy), muted = true, size = 14, lines = Int.MAX_VALUE)
-                        Card {
-                            Label(stringResource(R.string.ask_privacy_detail), size = 14, lines = Int.MAX_VALUE,
-                                mod = Modifier.padding(16.dp))
                         }
                         Spacer(Modifier.height(72.dp))
                     }

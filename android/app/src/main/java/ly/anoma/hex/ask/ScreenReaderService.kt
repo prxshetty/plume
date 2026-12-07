@@ -45,13 +45,12 @@ class ScreenReaderService : AccessibilityService() {
         return apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive } ?: apps.firstOrNull()
     }
 
-    private fun snapshot(maxChars: Int): ScreenSnapshot? {
+    private fun snapshot(): ScreenSnapshot? {
         val window = appWindow() ?: return null
         val root = window.root ?: return null
         val app = root.packageName?.toString() ?: return null
         if (app == packageName) return null
-        val text = ScreenText.flatten(root.toNode(budget = intArrayOf(0)),
-            maxChars.coerceIn(1, ScreenText.MAX_CHARS))
+        val text = ScreenText.flatten(root.toNode(budget = intArrayOf(0)))
         if (text.isBlank()) return null
         return ScreenSnapshot(text, app, labelFor(app))
     }
@@ -123,11 +122,11 @@ class ScreenReaderService : AccessibilityService() {
             }
         }
 
-        /** Visible text, capped at [maxChars] and the hard ceiling in [ScreenText]. */
-        internal fun readText(context: Context, maxChars: Int, onResult: (ScreenSnapshot?) -> Unit) {
+        /** The app window's visible text, or null when the service or window is gone. */
+        internal fun readText(context: Context, onResult: (ScreenSnapshot?) -> Unit) {
             val service = instance
             if (service == null || !enabled(context)) { onResult(null); return }
-            onMain { onResult(runCatching { service.snapshot(maxChars) }.getOrNull()) }
+            onMain { onResult(runCatching { service.snapshot() }.getOrNull()) }
         }
 
         /** A downscaled JPEG of the app in front as a data URL, or null when the service or window is gone. */
@@ -146,8 +145,8 @@ class ScreenReaderService : AccessibilityService() {
 /** The person's side of screen reading: Android's grant plus what the keyboard reads. */
 internal object ScreenReader {
     fun enabled(context: Context) = ScreenReaderService.enabled(context)
-    fun readText(context: Context, maxChars: Int, onResult: (ScreenSnapshot?) -> Unit) =
-        ScreenReaderService.readText(context, maxChars, onResult)
+    fun readText(context: Context, onResult: (ScreenSnapshot?) -> Unit) =
+        ScreenReaderService.readText(context, onResult)
     fun readPicture(context: Context, maxDimension: Int, onResult: (String?) -> Unit) =
         ScreenReaderService.readPicture(context, maxDimension, onResult)
 }

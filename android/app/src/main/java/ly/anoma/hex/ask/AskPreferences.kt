@@ -27,26 +27,18 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
     var apiKey: String
         get() = prefs.getString(KEY, "").orEmpty()
         set(value) { prefs.edit().putString(KEY, value).apply() }
-    /** A vision-capable model for Picture mode; an empty value means [model] is used. */
-    var visionModel: String
-        get() = prefs.getString(VISION_MODEL, "").orEmpty()
-        set(value) { prefs.edit().putString(VISION_MODEL, value.trim()).apply() }
 
     var screenMode: AskScreenMode
         get() = runCatching { AskScreenMode.valueOf(prefs.getString(SCREEN_MODE, "Off").orEmpty()) }
             .getOrDefault(AskScreenMode.Off)
         set(value) { prefs.edit().putString(SCREEN_MODE, value.name).apply() }
 
-    /** The one-tap row on the Ask page and in the Hex menu. */
-    fun cycleScreenMode() {
-        screenMode = when (screenMode) {
-            AskScreenMode.Off -> AskScreenMode.Text
-            AskScreenMode.Text -> AskScreenMode.Picture
-            AskScreenMode.Picture -> AskScreenMode.Off
-        }
-    }
+    /** The instruction sent when the person taps Ask with an empty field and screen context is on. */
+    var emptyPrompt: String
+        get() = prefs.getString(EMPTY_PROMPT, AskPrompt.DEFAULT_PROMPT).orEmpty()
+        set(value) { prefs.edit().putString(EMPTY_PROMPT, value).apply() }
 
-    /** With an empty field, Text and Picture may draft from the screen instead of saying "type first". */
+    /** With an empty field, Text and Picture may ask [emptyPrompt] instead of saying "type first". */
     var emptySuggests: Boolean
         get() = prefs.getBoolean(EMPTY_SUGGESTS, true)
         set(value) { prefs.edit().putBoolean(EMPTY_SUGGESTS, value).apply() }
@@ -55,11 +47,6 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
     var showInStrip: Boolean
         get() = prefs.getBoolean(SHOW_IN_STRIP, true)
         set(value) { prefs.edit().putBoolean(SHOW_IN_STRIP, value).apply() }
-
-    /** Character cap for the text tree. The 8,000 ceiling is also enforced in code. */
-    var maxScreenChars: Int
-        get() = prefs.getInt(MAX_SCREEN_CHARS, 6_000).coerceIn(2_000, MAX_SCREEN_CEILING)
-        set(value) { prefs.edit().putInt(MAX_SCREEN_CHARS, value.coerceIn(2_000, MAX_SCREEN_CEILING)).apply() }
 
     /** Longest edge of the JPEG in Picture mode, capped at 1,600 px. */
     var pictureSize: Int
@@ -81,16 +68,23 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
         get() = runCatching { URI(endpoint.trim()).host }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: endpoint.trim().removePrefix("https://").removePrefix("http://").substringBefore('/')
 
+    /** The one-tap row in the Hex menu: none, text nodes, or a picture. */
+    fun cycleScreenMode() {
+        screenMode = when (screenMode) {
+            AskScreenMode.Off -> AskScreenMode.Text
+            AskScreenMode.Text -> AskScreenMode.Picture
+            AskScreenMode.Picture -> AskScreenMode.Off
+        }
+    }
+
     companion object {
-        const val MAX_SCREEN_CEILING = 8_000
         private const val ENDPOINT = "endpoint"
         private const val MODEL = "model"
         private const val KEY = "key"
-        private const val VISION_MODEL = "visionModel"
         private const val SCREEN_MODE = "screenMode"
+        private const val EMPTY_PROMPT = "emptyPrompt"
         private const val EMPTY_SUGGESTS = "emptySuggests"
         private const val SHOW_IN_STRIP = "showInStrip"
-        private const val MAX_SCREEN_CHARS = "maxScreenChars"
         private const val PICTURE_SIZE = "pictureSize"
     }
 }

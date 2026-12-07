@@ -2,6 +2,7 @@ package ly.anoma.hex.ask
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreenTextTest {
@@ -32,14 +33,11 @@ class ScreenTextTest {
         assertEquals("Dinner at 8?", ScreenText.flatten(tree))
     }
 
-    @Test fun keepsTheNewestTextWhenTheScreenIsTooLong() {
+    @Test fun keepsAllTheVisibleText() {
         val long = (1..200).joinToString("\n") { "line $it" }
-        val trimmed = ScreenText.flatten(node(text = long), maxChars = 80)
-        assertFalse(trimmed.contains("line 1\n"))
-        assertEquals("line 200", trimmed.lines().last())
-        assertEquals(true, trimmed.length <= 80)
-        // A cut lands on a line, never inside one.
-        assertEquals(true, trimmed.lines().first().startsWith("line "))
+        val text = ScreenText.flatten(node(text = long))
+        assertTrue(text.startsWith("line 1"))
+        assertTrue(text.endsWith("line 200"))
     }
 
     @Test fun aBlankScreenFlattensToNothing() {
