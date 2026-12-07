@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
             HexTheme {
                 BackHandler(page == 2) { go(1) }
                 BackHandler(page == 1 && setup.ready) { go(3) }
-                val model = ModelStore.small.state.collectAsState().value
+                val model = ModelStore.base.state.collectAsState().value
                 if (page == 3) HexSettings(setup, speech, typing, model,
                     phase, transcript, notice, ::dictate, { capture.cancel(sound = true) }, { transcript = "" }, { go(it) },
                     { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
@@ -148,11 +148,11 @@ class MainActivity : ComponentActivity() {
         }
     }
     /** The speech model's download, from setup's first tap: it waits for Wi-Fi on mobile data (ModelStore). */
-    private fun downloadModel() = ModelStore.small.download(this)
+    private fun downloadModel() = ModelStore.base.download(this)
     /** The speech model row's action: Download or Try again, or, while it waits for Wi-Fi, the download on mobile data. */
     private fun modelRowAction() {
-        if (ModelStore.small.state.value == ModelStore.State.WaitingForWifi) ModelStore.small.useMobileData(this)
-        else ModelStore.small.download(this)
+        if (ModelStore.base.state.value == ModelStore.State.WaitingForWifi) ModelStore.base.useMobileData(this)
+        else ModelStore.base.download(this)
     }
     private fun go(target: Int) {
         val next = target.coerceIn(1, 3)
@@ -409,7 +409,7 @@ internal fun modelAction(state: ModelStore.State) = when (state) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             // Setup's first tap starts the download; the row keeps Try again and, waiting for Wi-Fi, Use mobile data.
-            if (state != ModelStore.State.Available) modelAction(state)?.let { TextButton(onClick = download) { Text(stringResource(it)) } }
+            modelAction(state)?.let { TextButton(onClick = download) { Text(stringResource(it)) } }
         }
         if (state is ModelStore.State.Loading) LinearProgressIndicator(progress = { state.percent / 100f },
             modifier = Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.outline)

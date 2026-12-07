@@ -38,7 +38,7 @@ internal enum class DictationModel(
         /** An install saved with the removed Parakeet streaming model keeps streaming, on Nemotron. */
         fun matching(name: String?) = when (name) {
             "ParakeetUnified" -> NemotronStream
-            else -> entries.firstOrNull { it.name == name } ?: WhisperSmall
+            else -> entries.firstOrNull { it.name == name } ?: WhisperBase
         }
     }
 }

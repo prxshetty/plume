@@ -113,7 +113,7 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                     * exactly these spellings, never the plain learned words. */
                                    val vocabulary: List<String> = emptyList(),
                                    /** The model picked in Settings › Dictation › Speech model. */
-                                   val model: DictationModel = DictationModel.WhisperSmall,
+                                   val model: DictationModel = DictationModel.WhisperBase,
                                    /** Fast / Balanced / Accurate index for a streaming model. */
                                    val latency: Int = 1,
                                    /** Labs › Learn from my fixes' active fixes, applied to the raw transcript. */

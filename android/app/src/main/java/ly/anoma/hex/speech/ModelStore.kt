@@ -38,7 +38,7 @@ internal fun waitsForWifi(mobileDataChosen: Boolean, unmetered: Boolean?) = !mob
 internal interface OfflineScreen
 
 /** Hex's network operation: an explicit, fixed model GET from Hex's own screens, each file pinned by revision, size and
- * SHA-256 ([small] from setup or Dictation settings, [english] from Labs or, with Labs › Pick the English model for this
+ * SHA-256 ([small] from Dictation settings, [base] from setup or Dictation settings, [english] from Labs or, with Labs › Pick the English model for this
  * phone, when Hex is opened). The keyboard never calls it. A wifiFirst download (both models, whoever asked) waits for
  * an unmetered network ([State.WaitingForWifi]) unless the person chooses mobile data. */
 internal class ModelStore private constructor(private val name: String, private val size: Long, private val hash: String,
@@ -49,7 +49,7 @@ internal class ModelStore private constructor(private val name: String, private 
         val base = ModelStore("whisper-base", 59707625L, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
             "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin", "bin",
             wifiFirst = true)
-        /** Whisper small, the default speech model. */
+        /** Whisper small, the accurate option in Settings › Dictation › Speech model. */
         val small = ModelStore("whisper-small", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
             "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin", "bin",
             wifiFirst = true)

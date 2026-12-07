@@ -22,7 +22,7 @@
     <string name="setup_keyboard_enabled">Choose Hex in the list</string>
     <string name="setup_keyboard_off">Turn it on in Android’s list, then come back</string>
     <string name="setup_keyboard_warning">Android warns about every keyboard you turn on. Hex keeps what you type on this phone.</string>
-    <string name="setup_model_size">190 MB, the only download Hex needs</string>
+    <string name="setup_model_size">60 MB, the only download Hex needs</string>
     <string name="setup_language">Language</string>
     <string name="setup_language_phone">%1$s, your phone’s language</string>
     <!-- Automatic dictates in the phone's first language Hex has; the others are a hold of the space bar away. -->
@@ -57,9 +57,9 @@
     <string name="model_stopped">Download stopped. Using the smaller built-in model.</string>
     <string name="model_no_connection">No connection. Using the smaller built-in model.</string>
     <string name="model_no_space">Not enough storage. Using the smaller built-in model.</string>
-    <string name="model_loading">Downloading 190 MB · %1$d%%</string>
+    <string name="model_loading">Downloading 60 MB · %1$d%%</string>
     <!-- On mobile data or a metered Wi-Fi: the download waits for Wi-Fi unless the person taps model_use_mobile_data. -->
-    <string name="model_waiting_wifi">190 MB. Starts by itself on Wi-Fi.</string>
+    <string name="model_waiting_wifi">60 MB. Starts by itself on Wi-Fi.</string>
     <string name="model_use_mobile_data">Use mobile data</string>
     <string name="model_download">Download</string>
     <string name="model_try_again">Try again</string>

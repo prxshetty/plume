@@ -258,14 +258,15 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
         }
     }
     val base = ModelStore.base.state.collectAsState().value
+    val small = ModelStore.small.state.collectAsState().value
     val english = ModelStore.english.state.collectAsState().value
     val nemotron = ModelStore.nemotronStream.state.collectAsState().value
     // A model picked before its download finished is selected as soon as that file is installed.
-    LaunchedEffect(base, model, english, nemotron, pendingModel) {
+    LaunchedEffect(base, small, english, nemotron, pendingModel) {
         val waiting = pendingModel ?: return@LaunchedEffect
         val state = when (waiting) {
             DictationModel.WhisperBase -> base
-            DictationModel.WhisperSmall -> model
+            DictationModel.WhisperSmall -> small
             DictationModel.Parakeet -> english
             DictationModel.NemotronStream -> nemotron
             DictationModel.WhisperTiny -> null
@@ -983,7 +984,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                         row(DictationModel.WhisperTiny, null)
                         Rule(); row(DictationModel.WhisperBase, base)
-                        Rule(); row(DictationModel.WhisperSmall, model)
+                        Rule(); row(DictationModel.WhisperSmall, small)
                         Rule(); row(DictationModel.Parakeet, english)
                         Rule(); row(DictationModel.NemotronStream, nemotron)
                     }
