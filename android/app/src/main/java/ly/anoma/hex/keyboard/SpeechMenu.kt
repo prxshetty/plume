@@ -2,11 +2,14 @@ package ly.anoma.hex.keyboard
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -37,6 +40,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private var result: AskOutcome.Reply? = null
     private var changed = false
     private var direct = false
+    private var askPopup: View? = null
     private val prefs get() = ime.preferences
     init { addView(body); isFillViewport = true }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).roundToInt()
@@ -76,9 +80,15 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         this.direct = true; result = next; changed = false; show(Page.Reply)
     }
     /** The menu closed; the request is cancelled by KeyboardView. */
-    fun askClosed() = Unit
+    fun askClosed() { dismissAskPopup() }
+
+    private fun dismissAskPopup() {
+        askPopup?.let { removeView(it) }
+        askPopup = null
+    }
 
     private fun show(next: Page) {
+        dismissAskPopup()
         // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
         val again = next == Page.Clipboard && page == Page.Clipboard
         page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
@@ -167,10 +177,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             val text = items.firstOrNull()?.text.orEmpty()
             resultCard(text) { if (ime.insertAskText(text)) close() }
         }
-        regenerateRow()
     }
 
-    /** A key-coloured card for a result: the whole card is the action, with a key press's click and haptic. */
+    /** A key-coloured card for a result: the whole card is the action, with a key press's click and haptic.
+     * Holding it lifts the key-style Regenerate pop-up instead. */
     private fun resultCard(text: String, action: () -> Unit) {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -182,29 +192,52 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density
                 setColor(context.getColor(R.color.key))
             }
-            setOnClickListener { tap(context, ime.feedback.haptics, Tap.Press); action() }
+            setOnClickListener { dismissAskPopup(); tap(context, ime.feedback.haptics, Tap.Press); action() }
+            setOnLongClickListener {
+                dismissAskPopup()
+                tap(context, ime.feedback.haptics, Tap.Press)
+                showRegeneratePopup(this)
+                true
+            }
         }
         card.addView(TextView(context).apply {
             this.text = text
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
             setTextColor(context.getColor(R.color.ink)); setLineSpacing(0f, 1.1f)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+            marginStart = dp(12); marginEnd = dp(12); topMargin = dp(8)
+        })
     }
 
-    /** Holding or tapping Regenerate asks again with the same field and context. */
-    private fun regenerateRow() {
-        fun regenerate() {
-            tap(context, ime.feedback.haptics, Tap.Press)
-            close(); ime.askNow()
-        }
-        body.addView(TextView(context).apply {
+    /** The same callout shape as a held key's pop-up, with Regenerate as its one option. */
+    private fun showRegeneratePopup(card: View) {
+        val popup = TextView(context).apply {
             text = s(R.string.ask_regenerate); gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); useInter(500); includeFontPadding = false
-            setTextColor(context.getColor(R.color.ink)); minHeight = dp(44); isFocusable = true
-            setOnClickListener { regenerate() }
-            setOnLongClickListener { regenerate(); true }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(500); includeFontPadding = false
+            setTextColor(context.getColor(R.color.ink))
+            minHeight = dp(44); minimumWidth = dp(104)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            isFocusable = true
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat(); setColor(context.getColor(R.color.sheet))
+                setStroke(dp(1), context.getColor(R.color.rule))
+            }
+            setOnClickListener {
+                dismissAskPopup()
+                tap(context, ime.feedback.haptics, Tap.Press)
+                close(); ime.askNow()
+            }
+        }
+        val r = Rect(0, 0, card.width, card.height)
+        offsetDescendantRectToMyCoords(card, r)
+        val w = dp(104)
+        val left = (r.centerX() - w / 2).coerceIn(dp(8), maxOf(dp(8), width - w - dp(8)))
+        val top = (r.top - dp(50)).coerceAtLeast(0)
+        addView(popup, FrameLayout.LayoutParams(w, dp(44)).apply {
+            leftMargin = left; topMargin = top
+        })
+        askPopup = popup
     }
 
     /** An image result uses Android's content-commit route where the editor accepts it. */

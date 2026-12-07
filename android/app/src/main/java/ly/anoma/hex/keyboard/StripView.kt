@@ -187,10 +187,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.visibility = GONE
         idleRow.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
         toolsRow.gravity = Gravity.CENTER_VERTICAL
-        // Ask sits at the right end, just before the menu key, whether or not other tools are shown.
-        listOf(toolEmoji, toolPaste, toolClipboard, toolUndo, toolAsk).forEach {
+        listOf(toolEmoji, toolPaste, toolClipboard, toolUndo).forEach {
             toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1))
         }
+        // Ask lives in the strip itself, placed next to the Hex key by placeHexKey().
+        idleRow.addView(toolAsk, LinearLayout.LayoutParams(dp(40), -1))
         toolsRow.visibility = GONE
         idleRow.addView(toolsRow, LinearLayout.LayoutParams(0, -1, 1f))
         undoBox.apply {
@@ -292,11 +293,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             side + hexWidth + cancelWidth - (cancelWidth - pill) / 2 + dp(6), side + px(KeyboardMetrics.GAP / 2))
         cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side + hexWidth, 0)
         hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
-        // Ask always sits next to the Hex key: to its right when the key is left, to its left when the key is right.
-        toolsRow.removeView(toolAsk)
-        toolsRow.addView(toolAsk, if (left) 0 else toolsRow.childCount)
-        idleRow.removeView(toolsRow)
-        idleRow.addView(toolsRow, if (left) 0 else 5)
+        // Ask sits immediately beside the Hex key, on whichever side it is placed, independent of suggestions.
+        idleRow.removeView(toolAsk)
+        idleRow.addView(toolAsk, if (left) 0 else idleRow.childCount)
     }
 
     private fun hexTouch(v: View, e: MotionEvent): Boolean {
@@ -447,19 +446,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             busy = busy, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
-            ask = { askAvailable },
-            wanted = { tool -> if (tool == StripTool.Ask) askAvailable else ime.feedback.stripTool(tool.name.lowercase()) })
+            wanted = { tool -> if (tool == StripTool.Ask) false else ime.feedback.stripTool(tool.name.lowercase()) })
         // Ask is a power-user key, not a suggestion-slot tool: it stays beside suggestions and a note's line,
         // but never over a dictation, an undo, autofill chips or a just-copied chip.
         val askHere = askAvailable && idle && !choosing && !noted && !undo && !chips && fresh == null && !ime.engine.secure
-        val shownTools = if (askHere && StripTool.Ask !in tools) listOf(StripTool.Ask) + tools else tools
-        val askOnly = shownTools == listOf(StripTool.Ask)
-        (toolsRow.layoutParams as LinearLayout.LayoutParams).apply {
-            if ((weight == 0f) != askOnly) {
-                width = if (askOnly) dp(40) else 0; weight = if (askOnly) 0f else 1f
-                toolsRow.layoutParams = this
-            }
-        }
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
@@ -493,13 +483,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         toolsKey.isActivated = pinned
         toolsKey.contentDescription = context.getString(if (pinned) R.string.keyboard_tools_hide else R.string.keyboard_tools_show)
         slotRow.visibility = if (show) VISIBLE else GONE
-        toolsRow.visibility = if (shownTools.isNotEmpty()) VISIBLE else GONE
-        toolEmoji.visibility = if (StripTool.Emoji in shownTools) VISIBLE else GONE
-        toolAsk.visibility = if (StripTool.Ask in shownTools) VISIBLE else GONE
-        toolPaste.visibility = if (StripTool.Paste in shownTools) VISIBLE else GONE
-        toolClipboard.visibility = if (StripTool.Clipboard in shownTools) VISIBLE else GONE
-        toolUndo.visibility = if (StripTool.Undo in shownTools) VISIBLE else GONE
-        statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && shownTools.isEmpty() && fresh == null) VISIBLE else GONE
+        toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
+        toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
+        toolAsk.visibility = if (askHere) VISIBLE else GONE
+        toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
+        toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
+        toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
+        statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
             show || shared || chips -> R.string.keyboard_menu_more
