@@ -156,7 +156,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             header(s(R.string.ask_options_title))
             items.forEach { item ->
                 val text = item.text ?: return@forEach
-                row(text, s(R.string.ask_replace)) {
+                row(text, s(R.string.ask_replace), selectable = true) {
                     if (ime.replaceAskText(text, ime.askRunner.prompt, ime.askRunner.wasSelection)) close()
                     else { changed = true; show(Page.Reply) }
                 }
@@ -164,7 +164,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         } else {
             header(s(R.string.ask_answer_title))
             val text = items.firstOrNull()?.text.orEmpty()
-            row(text, s(R.string.ask_insert)) { if (ime.insertAskText(text)) close() }
+            row(text, s(R.string.ask_insert), selectable = true) { if (ime.insertAskText(text)) close() }
         }
     }
 
@@ -190,7 +190,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             AudioManager.ADJUST_SAME, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
     }
 
-    private fun row(label: String, value: String, click: () -> Unit) {
+    private fun row(label: String, value: String, selectable: Boolean = false, click: () -> Unit) {
         val line = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(4))
             minimumHeight = dp(44); isFocusable = true
@@ -200,6 +200,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         fun text(s: String, weight: Int, color: Int) = TextView(context).apply {
             text = s; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(weight); includeFontPadding = false
             setTextColor(context.getColor(color)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            // A long reply wraps in this row and the whole menu scrolls; long-press can select part of it.
+            if (selectable) setTextIsSelectable(true)
         }
         line.addView(text(label, 500, R.color.ink), LinearLayout.LayoutParams(0, -2, 1f))
         line.addView(text(value, 450, R.color.quiet))
