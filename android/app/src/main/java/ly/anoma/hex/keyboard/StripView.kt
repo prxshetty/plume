@@ -249,7 +249,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             addView(icon(R.drawable.ic_undo), LayoutParams(dp(19), dp(19), Gravity.CENTER))
             setOnClickListener { host.flushRollover(); ime.engine.undoLast() }
         }
-        idleRow.addView(undoKey, LinearLayout.LayoutParams(dp(40), -1))
+        idleRow.addView(undoKey, 0, LinearLayout.LayoutParams(dp(40), -1))
         menuKey.apply {
             useInter(550); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
             setOnClickListener { host.flushRollover(); if (choosing) host.closeMenu() else host.openMenu() }
