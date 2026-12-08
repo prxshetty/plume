@@ -179,6 +179,11 @@
     <string name="ask_failed_empty_field">Type what you want first.</string>
     <string name="ask_failed_needs_context">Type something, or turn on Screen context.</string>
     <string name="ask_regenerate">Regenerate</string>
+    <string name="ask_apply_replace">Replace</string>
+    <string name="ask_apply_insert">Insert</string>
+    <string name="ask_replaced">Replaced your text. Tap to undo.</string>
+    <string name="ask_inserted">Inserted the reply. Tap to undo.</string>
+    <string name="ask_keep">Keep</string>
     <string name="ask_slide_hint">Slide a reply left to regenerate it.</string>
     <string name="ask_failed_picture">Couldn’t take a picture of this app. Try again.</string>
     <string name="ask_failed_busy">A reply is already on its way.</string>

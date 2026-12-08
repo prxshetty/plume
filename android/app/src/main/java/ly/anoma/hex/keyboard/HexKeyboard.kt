@@ -555,15 +555,15 @@ class HexKeyboard : InputMethodService() {
                 }
             })
     }
-    /** An answer is inserted at the cursor; a reply option replaces the typed prompt instead. */
+    /** An answer is inserted at the cursor; a reply option replaces the text Ask read instead. */
     internal fun insertAskText(text: String): Boolean {
         if (engine.secure || text.isEmpty()) return false
         if (currentInputConnection?.commitText(text, 1) != true) return false
         engine.pasted()
         return true
     }
-    /** Replace the instruction the person typed with the reply they picked. The field is re-read first: if the text
-     * changed while the request ran, nothing is touched. */
+    /** Replace the text Ask read with the reply they picked. The field is re-read first: if the text changed
+     * while the request ran, nothing is touched. */
     internal fun replaceAskText(text: String, original: String, wasSelection: Boolean): Boolean {
         if (engine.secure || text.isEmpty()) return false
         val ic = currentInputConnection ?: return false
@@ -582,6 +582,39 @@ class HexKeyboard : InputMethodService() {
         // A committed delete must not leave the person's words gone when the insert fails.
         if (!wasSelection) ic.commitText(original, 1)
         return false
+    }
+
+    /** What applying an Ask result did, so it can be taken back. */
+    internal data class AskEdit(val applied: String, val previous: String, val inserted: Boolean)
+
+    /** Applies a result: it replaces the text Ask read, or is inserted when there was none. Null if nothing was
+     * changed (a stale field or a password field), so the caller keeps the reply on screen. */
+    internal fun applyAskText(text: String): AskEdit? {
+        val input = askRunner.input
+        val inserted = input.original.isEmpty()
+        val done = if (inserted) insertAskText(text) else replaceAskText(text, input.original, input.wasSelection)
+        return if (done) AskEdit(text, input.original, inserted) else null
+    }
+
+    /** Undo is offered in the strip after a result is applied: the reply is deleted, or the old text put back. */
+    internal fun offerAskUndo(edit: AskEdit) {
+        view?.notice(StripNotice(
+            getString(if (edit.inserted) R.string.ask_inserted else R.string.ask_replaced),
+            getString(R.string.ask_keep),
+            { if (undoAsk(edit)) view?.notice(null) },
+            { view?.notice(null) },
+        ))
+    }
+
+    private fun undoAsk(edit: AskEdit): Boolean {
+        if (engine.secure) return false
+        val ic = currentInputConnection ?: return false
+        if (!edit.inserted) return replaceAskText(edit.previous, edit.applied, wasSelection = false)
+        val before = ic.getTextBeforeCursor(edit.applied.length + 32, 0)?.toString() ?: return false
+        if (!before.endsWith(edit.applied)) return false
+        if (ic.deleteSurroundingText(edit.applied.length, 0) != true) return false
+        engine.pasted()
+        return true
     }
 
     /** Settings › Keyboard › Height changed: the keys are built again at the new size, at once unless a

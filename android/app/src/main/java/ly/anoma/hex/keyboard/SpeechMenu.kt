@@ -153,26 +153,24 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         header(s(R.string.ask_slide_hint))
     }
 
-    /** Several parts mean reply options; one part means an answer. Every row does what its right-hand label says. */
+    /** Every row says what it will do: replace the text Ask read, or insert when there was none. */
     private fun askResultPage() {
         val items = result?.items.orEmpty()
         if (changed) header(s(R.string.ask_changed))
-        if (items.size > 1) {
-            items.forEach { item ->
-                val text = item.text ?: return@forEach
-                resultCard(text) {
-                    if (ime.replaceAskText(text, ime.askRunner.prompt, ime.askRunner.wasSelection)) close()
-                    else { changed = true; show(Page.Reply) }
-                }
+        val replace = ime.askRunner.input.original.isNotEmpty()
+        items.forEach { item ->
+            val text = item.text ?: return@forEach
+            resultCard(text, if (replace) R.string.ask_apply_replace else R.string.ask_apply_insert) {
+                val edit = ime.applyAskText(text)
+                if (edit != null) { close(); ime.offerAskUndo(edit) }
+                else { changed = true; show(Page.Reply) }
             }
-        } else {
-            val text = items.firstOrNull()?.text.orEmpty()
-            resultCard(text) { if (ime.insertAskText(text)) close() }
         }
     }
 
-    /** A key-coloured card for a result: tap applies it; sliding left and lifting regenerates. */
-    private fun resultCard(text: String, action: () -> Unit) {
+    /** A key-coloured card for a result: tap applies it; sliding left and lifting regenerates. [label] says
+     * whether applying replaces the text or inserts it. */
+    private fun resultCard(text: String, label: Int, action: () -> Unit) {
         val reveal = TextView(context).apply {
             this.text = s(R.string.ask_regenerate)
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -240,6 +238,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
             setTextColor(context.getColor(R.color.ink)); setLineSpacing(0f, 1.1f)
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(TextView(context).apply {
+            this.text = s(label)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f); useInter(500); includeFontPadding = false
+            setTextColor(context.getColor(R.color.quiet)); setPadding(dp(10), 0, 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2))
         val wrap = FrameLayout(context).apply {
             addView(reveal, FrameLayout.LayoutParams(-1, -1))
             addView(card, FrameLayout.LayoutParams(-1, -2))

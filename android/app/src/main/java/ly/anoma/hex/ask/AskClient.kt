@@ -28,9 +28,8 @@ internal fun parseAskReply(text: String): List<String> = text
 internal class AskClient {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var connection: HttpURLConnection? = null
-    @Volatile private var cancelled = false
-    /** Bumped by every send and cancel, so a winding-down thread never delivers into a newer request. */
-    @Volatile private var generation = 0
+    /** Retires the callback of a request that was cancelled but is still winding down. */
+    private val epoch = RequestEpoch()
 
     private companion object {
         /** Plain HTTP is for a model on this phone (or the emulator's host), never the network. */
@@ -38,16 +37,15 @@ internal class AskClient {
     }
 
     fun send(preferences: AskPreferences, messages: List<AskMessage>, onDone: (AskOutcome) -> Unit): Boolean {
-        // A cancelled request may still be winding down; its generation makes it harmless, so a new one can start.
-        val gen = ++generation
-        cancelled = false
+        // A cancelled request may still be winding down; its token makes it harmless, so a new one can start.
+        val token = epoch.begin()
         val url = runCatching { URL(preferences.chatUrl) }.getOrNull()
         if (url == null) {
-            main.post { if (!cancelled) onDone(AskOutcome.Failed("bad-url")) }
+            main.post { if (epoch.isCurrent(token)) onDone(AskOutcome.Failed("bad-url")) }
             return true
         }
         if (url.protocol == "http" && url.host !in LOCAL_HOSTS) {
-            main.post { if (!cancelled) onDone(AskOutcome.Failed("cleartext")) }
+            main.post { if (epoch.isCurrent(token)) onDone(AskOutcome.Failed("cleartext")) }
             return true
         }
         val key = preferences.apiKey
@@ -56,18 +54,17 @@ internal class AskClient {
             val outcome = try {
                 post(url, key, body)
             } catch (e: IOException) {
-                if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("unreachable")
+                if (epoch.isCurrent(token)) AskOutcome.Failed("unreachable") else AskOutcome.Cancelled
             } catch (e: Exception) {
-                if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("bad-answer")
+                if (epoch.isCurrent(token)) AskOutcome.Failed("bad-answer") else AskOutcome.Cancelled
             }
-            if (gen == generation && !cancelled) main.post { if (gen == generation && !cancelled) onDone(outcome) }
+            if (epoch.isCurrent(token)) main.post { if (epoch.isCurrent(token)) onDone(outcome) }
         }, "Hex ask").apply { isDaemon = true; start() }
         return true
     }
 
     fun cancel() {
-        generation++
-        cancelled = true
+        epoch.cancel()
         connection?.disconnect()
         connection = null
     }

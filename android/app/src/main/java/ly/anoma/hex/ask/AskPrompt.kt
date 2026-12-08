@@ -10,19 +10,21 @@ internal data class AskContext(
 /** One chat message. [content] is a String or, for a picture, a list of content parts. */
 internal data class AskMessage(val role: String, val content: Any)
 
-/** The words Ask sends. The typed field text is the instruction, and the reply is meant to replace it. */
+/** The words Ask sends. The text to edit and the instruction are separate fields, so the model never has to
+ * guess which paragraph is the material and which is the request. */
 internal object AskPrompt {
     const val DEFAULT_PROMPT = "Write a reply to this conversation. Reply as the person using the keyboard."
 
-    fun messages(prompt: String, context: AskContext): List<AskMessage> {
+    fun messages(input: AskInput, context: AskContext): List<AskMessage> {
         val system = "You write one or a few messages the person can send from their keyboard. " +
             "If the person asks for a message to send, reply with three clearly different options, " +
             "one per paragraph, separated by a line containing only three dashes (---). " +
             "Do not number or label them. If the person asks a question or wants an explanation, " +
             "reply with one answer and no dashes. Output nothing else: no preamble, quotes or markdown " +
             "unless the message needs it. Follow the person's instruction, which may ask for a reply, " +
-            "a rewrite or something else. Match the language and tone of what is on screen, " +
-            "and keep each option as short as a person would type."
+            "a rewrite or something else. When a Text to edit is given, rewrite that text as the " +
+            "instruction says and return only the rewritten text. Match the language and tone of what " +
+            "is on screen, and keep each option as short as a person would type."
         val body = buildString {
             val screen = context.screen?.takeIf { it.isNotBlank() }
             if (screen != null) {
@@ -33,8 +35,14 @@ internal object AskPrompt {
                 append(screen)
                 append("\n>>>\n\n")
             }
+            val text = input.text.trim()
+            if (text.isNotEmpty()) {
+                append("Text to edit:\n<<<\n")
+                append(text)
+                append("\n>>>\n\n")
+            }
             append("Instruction: ")
-            append(prompt.trim().ifEmpty { DEFAULT_PROMPT })
+            append(input.instruction.trim().ifEmpty { DEFAULT_PROMPT })
         }
         val content: Any = if (context.imageDataUrl != null) listOf(
             mapOf("type" to "text", "text" to body),
