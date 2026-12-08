@@ -6,59 +6,40 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
 import android.view.animation.LinearInterpolator
-import kotlin.math.PI
-import kotlin.math.cos
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
 
-/** The Ask mark, in the same dots as the recording waveform: the Hex logo as a dot grid when idle, and while a
- * request runs a shimmer travels across it. The logo is the same nested hexagons as the regular mark. */
+/** The Ask mark, in the same dots as the recording waveform: a rounded four-point star around a concave
+ * diamond hole. Static when idle; while a request runs a shimmer travels across the lit dots. */
 internal class DotMarkView(context: Context, private val animated: Boolean = false) : View(context) {
     private companion object {
         const val TAU = 6.2831853f
         const val GRID = 11
-        val OUTER = hexagon(1f)
-        val OUTER_INNER = hexagon(0.76f)
-        val CENTRE = hexagon(0.32f)
+        /** How far the grid reaches: a little past the shape so its points are not clipped. */
+        const val SCALE = 0.98f
+        /** Below 1 the outline is concave between the four points. */
+        const val OUTER_N = 0.85f
+        /** The diamond hole, as a Manhattan radius from the centre. */
+        const val HOLE = 0.4f
+        /** The dot diameter as a fraction of the grid step, the same ratio as the recording waveform. */
+        const val FILL = 0.19f
 
-        fun hexagon(radius: Float): FloatArray {
-            val points = FloatArray(12)
-            for (k in 0 until 6) {
-                val a = (PI / 2 + k * PI / 3).toFloat()
-                points[k * 2] = cos(a) * radius
-                points[k * 2 + 1] = sin(a) * radius
-            }
-            return points
-        }
-
-        fun inside(poly: FloatArray, x: Float, y: Float): Boolean {
-            var hit = false
-            var j = poly.size - 2
-            var i = 0
-            while (i < poly.size) {
-                val xi = poly[i]; val yi = poly[i + 1]
-                val xj = poly[j]; val yj = poly[j + 1]
-                if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit
-                j = i; i += 2
-            }
-            return hit
-        }
-
-        /** The grid points that fall on the mark: the outline ring or the filled centre. */
+        /** The grid points that fall on the mark: inside the star and outside its hole. */
         val LIT: List<FloatArray> = buildList {
             val half = (GRID - 1) / 2f
             for (row in 0 until GRID) for (col in 0 until GRID) {
-                val x = (col - half) / half * 1.05f
-                val y = (row - half) / half * 1.05f
-                if (inside(OUTER, x, y) && !inside(OUTER_INNER, x, y) || inside(CENTRE, x, y)) {
-                    add(floatArrayOf(x, y))
-                }
+                val x = (col - half) / half * SCALE
+                val y = (row - half) / half * SCALE
+                val outer = abs(x).pow(OUTER_N) + abs(y).pow(OUTER_N) <= 1f
+                val hole = abs(x) + abs(y) <= HOLE
+                if (outer && !hole) add(floatArrayOf(x, y))
             }
         }
     }
 
     private val density = context.resources.displayMetrics.density
     private val baseSize = (if (animated) 26 else 20) * density
-    private val radius = DotStyle.radius(density)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = DotStyle.ink(context)
         style = Paint.Style.FILL
@@ -112,6 +93,8 @@ internal class DotMarkView(context: Context, private val animated: Boolean = fal
         val moving = animated && (shimmer.isRunning || fade.isRunning)
         val c = minOf(width, height) / 2f
         val r = c * 0.92f
+        val step = 2f * SCALE / (GRID - 1) * r
+        val radius = step * FILL
         val shown = if (moving) presence else 1f
         val t = if (moving) phase else 0f
         for (dot in LIT) {
@@ -124,7 +107,7 @@ internal class DotMarkView(context: Context, private val animated: Boolean = fal
             } else 0f
             val alpha = if (moving) 0.34f + 0.66f * lit else 0.7f
             paint.alpha = (alpha * shown * 255).toInt().coerceIn(0, 255)
-            canvas.drawCircle(c + x * r, c - y * r, radius * (1f + 0.4f * lit), paint)
+            canvas.drawCircle(c + x * r, c - y * r, radius * (1f + 0.5f * lit), paint)
         }
     }
 
