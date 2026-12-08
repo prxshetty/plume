@@ -227,9 +227,9 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val wrap = FrameLayout(context).apply {
             addView(reveal, FrameLayout.LayoutParams(-1, -1))
-            addView(card, FrameLayout.LayoutParams(-1, dp(56)))
+            addView(card, FrameLayout.LayoutParams(-1, -2))
         }
-        body.addView(wrap, LinearLayout.LayoutParams(-1, dp(56)).apply {
+        body.addView(wrap, LinearLayout.LayoutParams(-1, -2).apply {
             marginStart = dp(12); marginEnd = dp(12); topMargin = dp(8)
         })
     }
