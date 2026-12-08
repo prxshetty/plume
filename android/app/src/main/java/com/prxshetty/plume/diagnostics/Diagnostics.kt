@@ -44,7 +44,7 @@ import com.prxshetty.plume.speech.Whisper
 import com.prxshetty.plume.speech.lastDictation
 import com.prxshetty.plume.typing.TypingPreferences
 
-/** Labs › Diagnostics (Hex Preview and debug builds, [BuildConfig.DIAGNOSTICS]): a plain-text report a tester copies and
+/** Labs › Diagnostics (Plume Preview and debug builds, [BuildConfig.DIAGNOSTICS]): a plain-text report a tester copies and
  * pastes wherever they like. It holds this phone's model, Android version, memory and processor, Hex's choices on it, a
  * speed test on a bundled clip, how long the last dictation's steps took and what the vibrator supports: nothing typed or said, no identifiers, no list of apps,
  * and nothing is sent. Nothing here runs until a button on the page is tapped. */

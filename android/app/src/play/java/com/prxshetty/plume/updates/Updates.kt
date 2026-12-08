@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import com.prxshetty.plume.keyboard.StripNotice
 
 /** Play builds (debug and release) have no update system: Google Play updates them, and Play forbids an app
- * updating itself any other way. Hex Preview's updater is in src/preview. These do nothing and are inlined
+ * updating itself any other way. Plume Preview's updater is in src/preview. These do nothing and are inlined
  * where they are called, so not even this object reaches the Play build's code. */
 @Suppress("NOTHING_TO_INLINE", "UNUSED_PARAMETER")
 internal object Updates {

@@ -444,7 +444,7 @@ class HexKeyboard : InputMethodService() {
         // A dictation kept recording while the keyboard was hidden: the buffered snapshot goes into this field now,
         // and later snapshots replace it. Never append it to the transcript that follows.
         showLive(LiveTranscript.text.value, LiveTranscript.job.value)
-        // Hex Preview's update line (Play builds have none); never in a password field.
+        // Plume Preview's update line (Play builds have none); never in a password field.
         Updates.keyboardShown(this, engine.secure) { view?.notice(it) }
         if (BuildConfig.DIAGNOSTICS) Diagnostics.keyboardShown(this, info.packageName, engine.secure) { view?.notice(it) }
         viewing = true
@@ -674,7 +674,7 @@ class HexKeyboard : InputMethodService() {
             if (!added.add(key)) return@execute
             if (!PersonalDictionary.add(this, word, language)) { added.remove(key); return@execute }
             main.post {
-                // Another notice (Hex Preview's update line) keeps the line, and this one gives the strip back to its
+                // Another notice (Plume Preview's update line) keeps the line, and this one gives the strip back to its
                 // suggestions after a few seconds if no key took it away first.
                 val strip = view ?: return@post
                 if (strip.shownNotice != null) return@post
@@ -687,7 +687,7 @@ class HexKeyboard : InputMethodService() {
         }
     }
     /** A swipe in a dictation language without a typing model types nothing: the strip names the language until typing
-     * starts, a tap or its ✕ (in place of Hex Preview's update line, which comes back in the next field). */
+     * starts, a tap or its ✕ (in place of Plume Preview's update line, which comes back in the next field). */
     private fun swipeUnavailable() {
         val language = swipeUnreadableIn(feedback.layout, preferences.spoken) ?: return
         view?.notice(StripNotice(getString(R.string.keyboard_note_swipe, language), getString(R.string.keyboard_note_dismiss),

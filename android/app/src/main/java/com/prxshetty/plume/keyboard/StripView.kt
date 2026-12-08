@@ -86,7 +86,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private var undoing = false
     /** The hint line holds a dictation's note ("No speech heard", "Stopped at 1 minute"), not the idle hint. */
     private var noting = false
-    // A dismissible line in the hint's place (Hex Preview's update): it goes for this field once typing starts.
+    // A dismissible line in the hint's place (Plume Preview's update): it goes for this field once typing starts.
     private val noticeRow = LinearLayout(context)
     private val noticeText = TextView(context)
     private val noticeClose = FrameLayout(context)
@@ -449,7 +449,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
     }
     fun update() {
-        // A dictation's note wins over the notice (Hex Preview's update line), which returns with the idle hint:
+        // A dictation's note wins over the notice (Plume Preview's update line), which returns with the idle hint:
         // after typing, a tap or the next dictation.
         val spoken = idle && !choosing && noting
         val noted = idle && !choosing && notice != null && !spoken
