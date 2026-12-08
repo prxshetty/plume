@@ -11,7 +11,7 @@ import kotlin.math.sqrt
 internal class DotScopeView(context: Context) : View(context) {
     private val levels = FloatArray(66)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ink = context.getColor(DotStyle.COLOUR)
+    private val ink = DotStyle.ink(context)
     private var tick = 0
     fun clear() { tick = 0; levels.fill(0f); invalidate() }
     fun push(rms: Float) {

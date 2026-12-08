@@ -41,7 +41,7 @@ internal class DottedOrb(context: Context, private val animated: Boolean = false
     private val density = context.resources.displayMetrics.density
     private val baseSize = (if (animated) 26 else 20) * density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(DotStyle.COLOUR)
+        color = DotStyle.ink(context)
         style = Paint.Style.FILL
     }
 
