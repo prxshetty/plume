@@ -543,6 +543,7 @@ class HexKeyboard : InputMethodService() {
     }
     internal fun askNow() {
         if (!ask.ready || engine.secure) return
+        askEdit = null
         askRunner.start(this,
             onStatus = { status -> view?.askBusy(status != null, status.orEmpty()) },
             onDone = { outcome ->
@@ -597,7 +598,8 @@ class HexKeyboard : InputMethodService() {
         if (!input.wasSelection) {
             val inserted = input.original.isEmpty()
             val done = if (inserted) insertAskText(text) else replaceAskText(text, input.original, false)
-            return if (done) AskEdit(text, input.original, inserted) else null
+            if (!done) return null
+            return AskEdit(text, input.original, inserted).also { askEdit = it }
         }
         val ic = currentInputConnection ?: return null
         val span = instructionRemoval(input)
@@ -615,17 +617,20 @@ class HexKeyboard : InputMethodService() {
             ic.endBatchEdit()
         }
         engine.pasted()
-        return AskEdit(text, previous, inserted = false)
+        return AskEdit(text, previous, inserted = false).also { askEdit = it }
     }
 
-    /** Undo is offered in the strip after a result is applied: the reply is deleted, or the old text put back. */
-    internal fun offerAskUndo(edit: AskEdit) {
-        view?.notice(StripNotice(
-            getString(if (edit.inserted) R.string.ask_inserted else R.string.ask_replaced),
-            getString(R.string.ask_keep),
-            { if (undoAsk(edit)) view?.notice(null) },
-            { view?.notice(null) },
-        ))
+    /** The Ask edit the strip's Undo key can take back, if any. */
+    private var askEdit: AskEdit? = null
+    internal val canUndoAsk get() = askEdit != null
+    /** Whether the strip's Undo key has anything to take back: an Ask edit, an autocorrection or a dictation. */
+    internal val canUndoLast get() = askEdit != null || engine.canUndoLast
+
+    /** The strip's Undo key: the last Ask edit first, then the engine's own undo. */
+    internal fun undoLast() {
+        val edit = askEdit
+        if (edit != null) { askEdit = null; undoAsk(edit); view?.toolsChanged(); return }
+        engine.undoLast()
     }
 
     private fun undoAsk(edit: AskEdit): Boolean {

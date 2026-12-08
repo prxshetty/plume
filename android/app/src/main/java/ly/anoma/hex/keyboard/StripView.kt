@@ -247,7 +247,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         undoKey.apply {
             isFocusable = true; contentDescription = context.getString(R.string.keyboard_undo)
             addView(icon(R.drawable.ic_undo), LayoutParams(dp(19), dp(19), Gravity.CENTER))
-            setOnClickListener { host.flushRollover(); ime.engine.undoLast() }
+            setOnClickListener { host.flushRollover(); ime.undoLast() }
         }
         idleRow.addView(undoKey, 0, LinearLayout.LayoutParams(dp(40), -1))
         menuKey.apply {
@@ -519,7 +519,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
         menuKey.visibility = if (ime.feedback.showMenuKey || choosing) VISIBLE else GONE
-        undoKey.visibility = if (idle && !choosing && ime.feedback.stripTool("undo") && ime.engine.canUndoLast) VISIBLE else GONE
+        undoKey.visibility = if (idle && !choosing && (ime.canUndoAsk ||
+            (ime.feedback.stripTool("undo") && ime.engine.canUndoLast))) VISIBLE else GONE
     }
     /** The copy chip shows [fresh] (or goes), and goes by itself once the copy is 2 minutes old. */
     private fun showCopy(fresh: CopiedText?) {

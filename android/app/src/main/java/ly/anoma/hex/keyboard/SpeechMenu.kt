@@ -159,8 +159,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         items.forEach { item ->
             val text = item.text ?: return@forEach
             resultCard(text) {
-                val edit = ime.applyAskText(text)
-                if (edit != null) { close(); ime.offerAskUndo(edit) }
+                if (ime.applyAskText(text) != null) close()
                 else { changed = true; show(Page.Reply) }
             }
         }
