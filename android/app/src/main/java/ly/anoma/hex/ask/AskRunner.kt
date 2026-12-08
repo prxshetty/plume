@@ -15,6 +15,8 @@ internal class AskRunner(private val context: Context) {
         private set
     @Volatile private var live = false
 
+    val busy: Boolean get() = live
+
     fun cancel() {
         live = false
         client.cancel()

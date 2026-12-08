@@ -17,7 +17,7 @@ internal class DottedOrb(context: Context, private val animated: Boolean = false
     private data class Dot(val x: Float, val y: Float, val z: Float, val seed: Float)
 
     private companion object {
-        const val RINGS = 16
+        const val RINGS = 10
         const val TAU = 6.2831853f
         const val TILT = 0.35
         val CP = cos(TILT).toFloat()
@@ -31,7 +31,7 @@ internal class DottedOrb(context: Context, private val animated: Boolean = false
             repeat(RINGS) { k ->
                 val y = 1 - ((k + 0.5f) / RINGS) * 2
                 val ring = sqrt(1 - y * y)
-                val count = maxOf(4, round(30 * ring).toInt())
+                val count = maxOf(4, round(17 * ring).toInt())
                 repeat(count) { j ->
                     val a = (j.toFloat() / count) * TAU + k * 0.35f
                     add(Dot(cos(a) * ring, y, sin(a) * ring, random() * TAU))
@@ -78,15 +78,16 @@ internal class DottedOrb(context: Context, private val animated: Boolean = false
             val z2 = dot.y * SP + z1 * CP
             val f = 2.8f / (2.8f - z2)
             val depth = (z2 + 1f) / 2f
-            var alpha = 0.16f + 0.78f * depth * depth
+            var alpha = 0.10f + 0.52f * depth * depth
             if (animated) {
+                // A short bright arc moves around the sphere, against the dim body, so the motion is visible.
                 var d = abs(index - head)
                 if (d > DOTS.size - d) d = DOTS.size - d
-                val lit = (1f - d / 24f).coerceIn(0f, 1f)
-                alpha += 0.55f * lit * lit
+                val lit = (1f - d / 9f).coerceIn(0f, 1f)
+                alpha = 0.08f + 0.4f * depth * depth + 0.95f * lit * lit
             }
             paint.alpha = (alpha * 255).toInt().coerceIn(0, 255)
-            val radius = (0.7f + 0.6f * depth) * f * (c / 13f)
+            val radius = (0.42f + 0.38f * depth) * f * (c / 16f)
             canvas.drawCircle(c + x1 * r * f, c - y2 * r * f, radius, paint)
         }
     }

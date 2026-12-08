@@ -22,7 +22,7 @@ One request, with no `n`, asks the model for **three distinct message options se
 
 With an empty field, Ask needs **Screen context** on: it then sends the prompt you wrote in **Empty field prompt** (a multiline box, default "Write a reply to this conversation"). With context Off, the globe says "Type something, or turn on Screen context." Turn the empty-field switch off in Settings to grey out the prompt. Privacy for Ask lives in Settings › Privacy, beside the other features.
 
-The globe sits beside the Hex key, on whichever side it is set, whatever suggestions are showing. It is a static dotted sphere when idle and an animated dotted orb while Ask is working; regenerating plays the same animation. Keyboard settings is no longer a strip tool; it stays in the Hex menu and the app. A finished result is a key-coloured card: tap to apply it, or slide it left to regenerate without editing the field. The Hex menu's Ask page says how.
+The globe sits beside the Hex key, on whichever side it is set, whatever suggestions are showing. It is a static dotted sphere when idle; while Ask is working it stays in that same spot and animates in place, with "Asking…" to its left. Regenerating plays the same animation. Keyboard settings is no longer a strip tool; it stays in the Hex menu and the app. A finished result is a key-coloured card: tap to apply it, or slide it left — the card moves with your finger and reveals **Regenerate** behind it — to ask again without editing the field. The Hex menu's Ask page says how.
 
 Reaction images are groundwork only: a private `reactions` folder with filename tags, a local index, and Android's `commitContent` route with a clipboard fallback. No image UI is shipped, and no memes or film stills are bundled.
 

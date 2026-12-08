@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -171,6 +172,13 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     /** A key-coloured card for a result: the whole card is the action, with a key press's click and haptic.
      * Holding it lifts the key-style Regenerate pop-up instead. */
     private fun resultCard(text: String, action: () -> Unit) {
+        val reveal = TextView(context).apply {
+            this.text = s(R.string.ask_regenerate)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); useInter(500); includeFontPadding = false
+            setTextColor(context.getColor(R.color.quiet)); setPadding(dp(16), 0, dp(16), 0)
+            alpha = 0f
+        }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -183,19 +191,31 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             }
             setOnClickListener { tap(context, ime.feedback.haptics, Tap.Press); action() }
         }
-        // Sliding a reply left regenerates; a plain tap still applies it.
+        // Sliding a reply left reveals Regenerate; a plain tap still applies it.
         var downX = 0f
         var slid = false
         card.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; slid = false; false }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    if (!slid && e.x - downX < -dp(36)) {
+                    val dx = e.x - downX
+                    if (dx < 0f) {
+                        card.translationX = maxOf(dx, -dp(80).toFloat())
+                        reveal.alpha = minOf(1f, -dx / dp(64).toFloat())
+                    }
+                    if (!slid && dx < -dp(48)) {
                         slid = true
                         tap(context, ime.feedback.haptics, Tap.Press)
                         close(); ime.askNow()
                         true
                     } else false
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (!slid) {
+                        card.animate().translationX(0f).setDuration(140).start()
+                        reveal.animate().alpha(0f).setDuration(140).start()
+                    }
+                    false
                 }
                 else -> false
             }
@@ -205,7 +225,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
             setTextColor(context.getColor(R.color.ink)); setLineSpacing(0f, 1.1f)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+        val wrap = FrameLayout(context).apply {
+            addView(reveal, FrameLayout.LayoutParams(-1, -1))
+            addView(card, FrameLayout.LayoutParams(-1, dp(56)))
+        }
+        body.addView(wrap, LinearLayout.LayoutParams(-1, dp(56)).apply {
             marginStart = dp(12); marginEnd = dp(12); topMargin = dp(8)
         })
     }

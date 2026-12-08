@@ -535,18 +535,17 @@ class HexKeyboard : InputMethodService() {
     internal fun openAskSettings() = startActivity(Intent(this, MainActivity::class.java)
         .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_ASK)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-    /** The strip's Ask button: one tap sends the field's text (or the empty-field prompt) with the chosen context.
-     * A spinner sits in the strip while it runs; the reply opens in the menu when it arrives. */
+    /** The Ask key: the globe animates in place while the request runs; tapping again cancels it. */
+    internal fun askButton() {
+        if (askRunner.busy) { askRunner.cancel(); view?.askBusy(false); return }
+        askNow()
+    }
     internal fun askNow() {
         if (!ask.ready || engine.secure) return
         askRunner.start(this,
-            onStatus = { status ->
-                if (status == null) view?.notice(null) else view?.notice(StripNotice(status,
-                    getString(R.string.ask_cancel), { askRunner.cancel(); view?.notice(null) },
-                    { askRunner.cancel(); view?.notice(null) }, orb = true))
-            },
+            onStatus = { status -> view?.askBusy(status != null, status.orEmpty()) },
             onDone = { outcome ->
-                view?.notice(null)
+                view?.askBusy(false)
                 when (outcome) {
                     is AskOutcome.Reply -> view?.openAskResult(outcome)
                     is AskOutcome.Failed -> view?.notice(StripNotice(
@@ -954,7 +953,7 @@ class HexKeyboard : InputMethodService() {
         bar?.removeCallbacks(pendingLeave)
         viewing = false; watchClipboard()
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
-        askRunner.cancel(); view?.notice(null)
+        askRunner.cancel(); view?.notice(null); view?.askBusy(false)
         capture.background()
         if (fieldGone) capture.leave()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }

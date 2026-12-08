@@ -78,7 +78,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             isDuplicateParentStateEnabled = true; background = pressable(android.graphics.Color.TRANSPARENT)
         }, LayoutParams(pill, pill, Gravity.CENTER))
         addView(askOrb, LayoutParams(dp(19), dp(19), Gravity.CENTER))
-        setOnClickListener { host.flushRollover(); ime.askNow() }
+        setOnClickListener { host.flushRollover(); ime.askButton() }
     }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
@@ -97,7 +97,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // A dismissible line in the hint's place (Hex Preview's update): it goes for this field once typing starts.
     private val noticeRow = LinearLayout(context)
     private val noticeText = TextView(context)
-    private val busyOrb = DottedOrb(context, animated = true)
     private val noticeClose = FrameLayout(context)
     private var notice: StripNotice? = null
     // Labs › Keyboard › Offer what I just copied: the text copied in the last 2 minutes, once, in the tools' place.
@@ -123,6 +122,14 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val holdHint = context.getString(R.string.keyboard_hint_hold)
     var hint = holdHint
         private set
+    /** While Ask runs, its globe stays in place and animates; the message sits to its left. */
+    private var asking = false
+    private var askMessage = ""
+    fun askBusy(on: Boolean, message: String = "") {
+        asking = on; askMessage = message
+        statusText.text = if (on) message else hint
+        update()
+    }
     /** The Hex menu replaces the keys. */
     var choosing = false
     val recording get() = !idle
@@ -165,8 +172,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             addView(icon(R.drawable.ic_cancel), LayoutParams(dp(16), dp(16), Gravity.CENTER))
             setOnClickListener { notice?.let { notice = null; update(); it.dismiss() } }
         }
-        noticeRow.addView(busyOrb, LinearLayout.LayoutParams(dp(20), -1).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = dp(6) })
-        busyOrb.visibility = GONE
         noticeRow.addView(noticeText, LinearLayout.LayoutParams(0, -1, 1f))
         noticeRow.addView(noticeClose, LinearLayout.LayoutParams(dp(40), -1))
         noticeRow.visibility = GONE
@@ -409,8 +414,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         this.notice = notice
         noticeText.text = notice?.text; noticeText.contentDescription = notice?.text
         noticeClose.contentDescription = notice?.dismissLabel
-        busyOrb.visibility = if (notice?.orb == true) VISIBLE else GONE
-        busyOrb.running(notice?.orb == true)
         update()
     }
     /** Android's inline autofill suggestions in the slots' place: the service's own views, in its
@@ -447,7 +450,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val swap = line && ime.feedback.toolsBetweenWords && ime.feedback.keyboardTools && !ime.engine.secure
         val pinned = swap && toolsPinned
         val show = line && !pinned
-        val busy = !idle || choosing || show || chips || undo || noted || hint != holdHint
+        val busy = !idle || choosing || asking || show || chips || undo || noted || hint != holdHint
         // Suggestions taking the line (typing started) use up the copy it offered, as a tap or its ✕ does.
         if (show) copy?.let { ClipboardHistory.offered(it.copiedAt) }
         val fresh = JustCopied.offer(enabled = ime.feedback.offerCopied, history = ime.feedback.clipboardHistory,
@@ -463,8 +466,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         // Ask is a power-user key, not a suggestion-slot tool: it stays beside suggestions and a note's line,
         // but never over a dictation, an undo, autofill chips or a just-copied chip.
         val askHere = askAvailable && idle && !choosing && !noted && !undo && !chips && fresh == null && !ime.engine.secure
-        noticeRow.visibility = if (noted) VISIBLE else GONE
-        undoBox.visibility = if (undo) VISIBLE else GONE
+        if (asking) statusText.text = askMessage
+        noticeRow.visibility = if (noted && !asking) VISIBLE else GONE
+        undoBox.visibility = if (undo && !asking) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
         // and the menu key shrinks to ⋯ as it does beside suggestions, so the note isn't cut short.
         val shared = undo && spoken
@@ -491,25 +495,25 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 statusText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             } else statusText.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
         }
-        inlineArea.visibility = if (chips) VISIBLE else GONE
-        toolsKey.visibility = if (swap) VISIBLE else GONE
+        inlineArea.visibility = if (chips && !asking) VISIBLE else GONE
+        toolsKey.visibility = if (swap && !asking) VISIBLE else GONE
         toolsKey.isActivated = pinned
         toolsKey.contentDescription = context.getString(if (pinned) R.string.keyboard_tools_hide else R.string.keyboard_tools_show)
-        slotRow.visibility = if (show) VISIBLE else GONE
-        toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
+        slotRow.visibility = if (show && !asking) VISIBLE else GONE
+        toolsRow.visibility = if (tools.isNotEmpty() && !asking) VISIBLE else GONE
         toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
-        toolAsk.visibility = if (askHere && notice?.orb != true) VISIBLE else GONE
+        toolAsk.visibility = if (asking) VISIBLE else if (askHere) VISIBLE else GONE
         toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
         toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
         toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
-        statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null) VISIBLE else GONE
+        statusText.visibility = if (asking || (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null)) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
             show || shared || chips -> R.string.keyboard_menu_more
             else -> R.string.keyboard_menu_open
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
-        askOrb.running(toolAsk.visibility == VISIBLE)
+        askOrb.running(asking)
     }
     /** The copy chip shows [fresh] (or goes), and goes by itself once the copy is 2 minutes old. */
     private fun showCopy(fresh: CopiedText?) {
