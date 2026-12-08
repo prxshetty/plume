@@ -71,7 +71,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // Keyboard tools): emoji, paste, Hex's Keyboard settings and undo of the last autocorrection.
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
-    private val askOrb = DotGlobeView(context, animated = true)
+    private val askOrb = DotMarkView(context, animated = true)
     private val toolAsk = FrameLayout(context).apply {
         isFocusable = true; contentDescription = context.getString(R.string.keyboard_tool_ask)
         addView(View(context).apply {
