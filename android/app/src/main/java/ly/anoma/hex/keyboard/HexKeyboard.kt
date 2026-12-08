@@ -49,6 +49,7 @@ import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
 import ly.anoma.hex.ask.AskPreferences
 import ly.anoma.hex.ask.AskOutcome
+import ly.anoma.hex.ask.instructionRemoval
 import ly.anoma.hex.ask.AskRunner
 import ly.anoma.hex.ask.askFailure
 import ly.anoma.hex.diagnostics.Diagnostics
@@ -587,13 +588,34 @@ class HexKeyboard : InputMethodService() {
     /** What applying an Ask result did, so it can be taken back. */
     internal data class AskEdit(val applied: String, val previous: String, val inserted: Boolean)
 
-    /** Applies a result: it replaces the text Ask read, or is inserted when there was none. Null if nothing was
-     * changed (a stale field or a password field), so the caller keeps the reply on screen. */
+    /** Applies a result: it replaces the text Ask read, or is inserted when there was none. For a selection,
+     * the instruction beside it is removed in the same batch. Null if nothing was changed (a stale field or a
+     * password field), so the caller keeps the reply on screen. */
     internal fun applyAskText(text: String): AskEdit? {
         val input = askRunner.input
-        val inserted = input.original.isEmpty()
-        val done = if (inserted) insertAskText(text) else replaceAskText(text, input.original, input.wasSelection)
-        return if (done) AskEdit(text, input.original, inserted) else null
+        if (engine.secure || text.isEmpty()) return null
+        if (!input.wasSelection) {
+            val inserted = input.original.isEmpty()
+            val done = if (inserted) insertAskText(text) else replaceAskText(text, input.original, false)
+            return if (done) AskEdit(text, input.original, inserted) else null
+        }
+        val ic = currentInputConnection ?: return null
+        val span = instructionRemoval(input)
+        val previous = span?.undo ?: input.original
+        ic.beginBatchEdit()
+        try {
+            if (ic.getSelectedText(0)?.toString() != input.original) return null
+            if (span != null) {
+                if (span.before > 0 && ic.getTextBeforeCursor(span.before, 0)?.toString() != input.before) return null
+                if (span.after > 0 && ic.getTextAfterCursor(span.after, 0)?.toString() != input.after) return null
+            }
+            if (ic.commitText(text, 1) != true) return null
+            if (span != null && ic.deleteSurroundingText(span.before, span.after) != true) return null
+        } finally {
+            ic.endBatchEdit()
+        }
+        engine.pasted()
+        return AskEdit(text, previous, inserted = false)
     }
 
     /** Undo is offered in the strip after a result is applied: the reply is deleted, or the old text put back. */

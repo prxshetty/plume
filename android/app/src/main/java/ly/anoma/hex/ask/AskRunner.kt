@@ -28,9 +28,9 @@ internal class AskRunner(private val context: Context) {
         val ic = ime.currentInputConnection
         if (ic == null) { onDone(AskOutcome.Failed("no-field")); return }
         input = splitAskInput(
-            before = ic.getTextBeforeCursor(4_000, 0)?.toString().orEmpty(),
+            before = ic.getTextBeforeCursor(ASK_FIELD_CAP, 0)?.toString().orEmpty(),
             selected = ic.getSelectedText(0)?.toString(),
-            after = ic.getTextAfterCursor(4_000, 0)?.toString().orEmpty(),
+            after = ic.getTextAfterCursor(ASK_FIELD_CAP, 0)?.toString().orEmpty(),
         )
         val mode = if (ScreenReader.enabled(context)) ime.ask.screenMode else AskScreenMode.Off
         val typed = input.text.isNotBlank() || input.instruction.isNotBlank()
