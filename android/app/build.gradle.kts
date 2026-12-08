@@ -97,12 +97,12 @@ val feedbackKey = providers.gradleProperty("hexFeedbackKey").orNull?.trim().orEm
 check(feedbackKey.isEmpty() || Regex("bh_pub_[0-9a-f]{64}").matches(feedbackKey)) { "hexFeedbackKey must be a Bellhop report key (bh_pub_…)" }
 
 android {
-    namespace = "ly.anoma.hex"
+    namespace = "com.prxshetty.plume"
     compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "ly.anoma.hex"
+        applicationId = "com.prxshetty.plume"
         minSdk = 31
         targetSdk = 36
         // The fork's CI passes a build number and version name; upstream's values remain the defaults.
@@ -137,11 +137,11 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".mine.debug"
+            applicationIdSuffix = ".debug"
             buildConfigField("boolean", "DIAGNOSTICS", "true")
         }
         release {
-            applicationIdSuffix = ".mine"
+            applicationIdSuffix = ""
             isDebuggable = false
             isJniDebuggable = false
             isMinifyEnabled = true

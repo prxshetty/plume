@@ -6,4 +6,4 @@
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
     android:accessibilityFlags="flagRetrieveInteractiveWindows"
-    android:settingsActivity="ly.anoma.hex.MainActivity" />
+    android:settingsActivity="com.prxshetty.plume.MainActivity" />
