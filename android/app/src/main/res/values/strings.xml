@@ -184,8 +184,8 @@
     <string name="ask_failed_busy">A reply is already on its way.</string>
     <string name="ask_failed_cleartext">Plain HTTP only works for a model on this phone (localhost or 127.0.0.1). Use an https address for anything else.</string>
     <string name="ask_failed_http">The endpoint answered with an error.</string>
-    <string name="ask_screen_service_label">Hex screen reading</string>
-    <string name="ask_screen_service_description">Lets Hex read the visible text of the app in front, or take a picture of it, when you tap Ask. It never runs in the background, never reads password fields, and keeps nothing.</string>
+    <string name="ask_screen_service_label">Plume screen reading</string>
+    <string name="ask_screen_service_description">Lets Plume read the visible text of the app in front, or take a picture of it, when you tap Ask. It never runs in the background, never reads password fields, and keeps nothing.</string>
     <string name="keyboard_tool_ask">Ask Hex</string>
     <string name="settings_style">Style</string>
     <string name="settings_style_detail">How dictated text is cleaned and written.</string>
