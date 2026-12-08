@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,6 +21,7 @@ import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Stays inside the IME window; opening a choice never changes the active editor. */
@@ -169,8 +171,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }
     }
 
-    /** A key-coloured card for a result: the whole card is the action, with a key press's click and haptic.
-     * Holding it lifts the key-style Regenerate pop-up instead. */
+    /** A key-coloured card for a result: tap applies it; sliding left and lifting regenerates. */
     private fun resultCard(text: String, action: () -> Unit) {
         val reveal = TextView(context).apply {
             this.text = s(R.string.ask_regenerate)
@@ -179,6 +180,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             setTextColor(context.getColor(R.color.quiet)); setPadding(dp(16), 0, dp(16), 0)
             alpha = 0f
         }
+        val slid = booleanArrayOf(false)
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -189,34 +191,42 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density
                 setColor(context.getColor(R.color.key))
             }
-            setOnClickListener { tap(context, ime.feedback.haptics, Tap.Press); action() }
+            setOnClickListener { if (!slid[0]) { tap(context, ime.feedback.haptics, Tap.Press); action() } }
         }
-        // Sliding a reply left reveals Regenerate; a plain tap still applies it.
+        // The card follows the finger; only lifting past the threshold regenerates.
         var downX = 0f
-        var slid = false
+        val threshold = maxOf(dp(48), card.width / 3).toFloat()
+        fun settle() {
+            card.animate().translationX(0f).alpha(1f).setDuration(180)
+                .setInterpolator(DecelerateInterpolator()).start()
+            reveal.animate().alpha(0f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
+        }
         card.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; slid = false; false }
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; slid[0] = false; false }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val dx = e.x - downX
                     if (dx < 0f) {
-                        card.translationX = maxOf(dx, -dp(80).toFloat())
-                        reveal.alpha = minOf(1f, -dx / dp(64).toFloat())
-                    }
-                    if (!slid && dx < -dp(48)) {
-                        slid = true
-                        tap(context, ime.feedback.haptics, Tap.Press)
-                        close(); ime.askNow()
-                        true
-                    } else false
-                }
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    if (!slid) {
-                        card.animate().translationX(0f).setDuration(140).start()
-                        reveal.animate().alpha(0f).setDuration(140).start()
+                        card.translationX = maxOf(dx, -card.width.toFloat())
+                        reveal.alpha = (-dx / threshold).coerceIn(0f, 1f)
+                        if (abs(dx) > dp(8)) slid[0] = true
                     }
                     false
                 }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val dx = e.x - downX
+                    if (dx < -threshold) {
+                        slid[0] = true
+                        card.animate().translationX(-card.width.toFloat()).alpha(0f).setDuration(180)
+                            .setInterpolator(DecelerateInterpolator()).withEndAction {
+                                tap(context, ime.feedback.haptics, Tap.Press)
+                                close(); ime.askNow()
+                            }.start()
+                        reveal.animate().alpha(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
+                    } else settle()
+                    slid[0]
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> { settle(); false }
                 else -> false
             }
         }

@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
-import ly.anoma.hex.R
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -12,7 +11,7 @@ import kotlin.math.sqrt
 internal class DotScopeView(context: Context) : View(context) {
     private val levels = FloatArray(66)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ink = context.getColor(R.color.ink)
+    private val ink = context.getColor(DotStyle.COLOUR)
     private var tick = 0
     fun clear() { tick = 0; levels.fill(0f); invalidate() }
     fun push(rms: Float) {
@@ -23,14 +22,14 @@ internal class DotScopeView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val step = resources.displayMetrics.density * 5f
         val columns = (width / step).toInt().coerceAtLeast(1)
-        val radius = resources.displayMetrics.density * .95f
+        val radius = DotStyle.radius(resources.displayMetrics.density)
         paint.color = ink
         for (x in 0 until columns) {
             val level = levels[(x * levels.size / columns).coerceAtMost(levels.lastIndex)]
             val wave = level * kotlin.math.sin((x + tick) * .55f) * 2.65f
             for (y in -3..3) {
                 val edge = (1f - abs(y - wave)).coerceIn(0f, 1f)
-                paint.alpha = (26 + 220 * edge).toInt()
+                paint.alpha = DotStyle.ALPHA_FLOOR + (DotStyle.ALPHA_RANGE * edge).toInt()
                 canvas.drawCircle((x + .5f) * width / columns, height / 2f + y * step * .72f, radius, paint)
             }
         }
