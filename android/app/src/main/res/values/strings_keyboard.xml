@@ -70,6 +70,7 @@
     <string name="keyboard_tools_hide">Show suggestions</string>
     <string name="keyboard_next">Next keyboard</string>
     <string name="keyboard_hex">Hex dictation</string>
+    <string name="keyboard_hex_ask">Hex dictation. Slide up for Ask.</string>
     <string name="keyboard_space">Space</string>
     <string name="keyboard_space_translate" translatable="false">%1$s → English</string>
     <string name="keyboard_period">Period</string>

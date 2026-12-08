@@ -19,9 +19,9 @@ internal class DotMarkView(context: Context, private val animated: Boolean = fal
         /** How far the grid reaches: a little past the shape so its points are not clipped. */
         const val SCALE = 0.98f
         /** Below 1 the outline is concave between the four points. */
-        const val OUTER_N = 0.85f
+        const val OUTER_N = 1.2f
         /** The diamond hole, as a Manhattan radius from the centre. */
-        const val HOLE = 0.4f
+        const val HOLE = 0.42f
         /** The dot diameter as a fraction of the grid step, the same ratio as the recording waveform. */
         const val FILL = 0.19f
 

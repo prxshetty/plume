@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import androidx.core.view.ViewCompat
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -71,15 +72,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // Keyboard tools): emoji, paste, Hex's Keyboard settings and undo of the last autocorrection.
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
-    private val askOrb = DotMarkView(context, animated = true)
-    private val toolAsk = FrameLayout(context).apply {
-        isFocusable = true; contentDescription = context.getString(R.string.keyboard_tool_ask)
-        addView(View(context).apply {
-            isDuplicateParentStateEnabled = true; background = pressable(android.graphics.Color.TRANSPARENT)
-        }, LayoutParams(pill, pill, Gravity.CENTER))
-        addView(askOrb, LayoutParams(px(KeyboardMetrics.MARK), px(KeyboardMetrics.MARK), Gravity.CENTER))
-        setOnClickListener { host.flushRollover(); ime.askButton() }
-    }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
     private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
@@ -114,6 +106,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val mark = ImageView(context)
     private val check = ImageView(context)
     private val spinner = ProgressBar(context, null, 0, android.R.style.Widget_Material_ProgressBar_Small)
+    /** The animated Ask mark, over the Hex key while a request runs. */
+    private val askMark = DotMarkView(context, animated = true)
 
     private var idle = true
     /** Labs › Keyboard › Hex key on the left, as [placeHexKey] last laid the strip out. */
@@ -128,6 +122,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     fun askBusy(on: Boolean, message: String = "") {
         asking = on; askMessage = message
         statusText.text = if (on) message else hint
+        askMark.visibility = if (on) VISIBLE else GONE
+        mark.visibility = if (on) GONE else if (idle) VISIBLE else GONE
+        if (on) { check.visibility = GONE; spinner.visibility = GONE }
+        askMark.running(on)
         update()
     }
     /** The Hex menu replaces the keys. */
@@ -206,8 +204,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         listOf(toolEmoji, toolPaste, toolClipboard, toolUndo).forEach {
             toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1))
         }
-        // Ask lives in the strip itself, placed next to the Hex key by placeHexKey().
-        idleRow.addView(toolAsk, LinearLayout.LayoutParams(dp(40), -1))
         toolsRow.visibility = GONE
         idleRow.addView(toolsRow, LinearLayout.LayoutParams(0, -1, 1f))
         undoBox.apply {
@@ -280,13 +276,19 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             addView(hexFace, LayoutParams(pill, pill, Gravity.CENTER))
             mark.setImageResource(R.drawable.hex_mark); mark.imageTintList = ColorStateList.valueOf(ink)
             addView(mark, LayoutParams(px(KeyboardMetrics.MARK), px(KeyboardMetrics.MARK), Gravity.CENTER))
+            askMark.visibility = GONE
+            addView(askMark, LayoutParams(px(KeyboardMetrics.MARK), px(KeyboardMetrics.MARK), Gravity.CENTER))
             check.setImageResource(R.drawable.ic_check); check.imageTintList = ColorStateList.valueOf(ink)
             addView(check, LayoutParams(dp(19), dp(19), Gravity.CENTER))
             spinner.indeterminateTintList = ColorStateList.valueOf(ink)
             spinner.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             addView(spinner, LayoutParams(dp(18), dp(18), Gravity.CENTER))
-            setOnClickListener { ime.toggleSpeech() }
+            setOnClickListener { if (ime.askRunner.busy) ime.askButton() else ime.toggleSpeech() }
             setOnTouchListener { v, e -> hexTouch(v, e) }
+            // A slide is not reachable with TalkBack, so Ask is also a named action.
+            ViewCompat.addAccessibilityAction(this, context.getString(R.string.keyboard_tool_ask)) { _, _ ->
+                if (ime.ask.ready && ime.ask.showInStrip && !ime.engine.secure) { ime.askButton(); true } else false
+            }
         }
         addView(hexKey, LayoutParams(hexWidth, -1))
         placeHexKey()
@@ -309,9 +311,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             side + hexWidth + cancelWidth - (cancelWidth - pill) / 2 + dp(6), side + px(KeyboardMetrics.GAP / 2))
         cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side + hexWidth, 0)
         hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
-        // Ask sits immediately beside the Hex key, on whichever side it is placed, independent of suggestions.
-        idleRow.removeView(toolAsk)
-        idleRow.addView(toolAsk, if (left) 0 else idleRow.childCount)
     }
 
     private fun hexTouch(v: View, e: MotionEvent): Boolean {
@@ -319,7 +318,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             MotionEvent.ACTION_DOWN -> {
                 host.flushRollover()
                 held = false; tracking = true; originX = e.x; originY = e.y; v.isPressed = true
-                if (!recording) postDelayed(hold, 350)
+                if (!recording && !ime.askRunner.busy) postDelayed(hold, 350)
             }
             MotionEvent.ACTION_MOVE -> if (tracking) {
                 if (recording) {
@@ -328,8 +327,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                         tracking = false; v.isPressed = false
                     }
                 } else if (!held && hypot(originX - e.x, originY - e.y) > slide) {
-                    removeCallbacks(hold); host.openMenu()
-                    tracking = false; v.isPressed = false
+                    removeCallbacks(hold)
+                    val up = originY - e.y > kotlin.math.abs(originX - e.x)
+                    if (up && ime.ask.ready && ime.ask.showInStrip && !ime.engine.secure) {
+                        tracking = false; v.isPressed = false
+                        ime.askButton()
+                    } else {
+                        host.openMenu()
+                        tracking = false; v.isPressed = false
+                    }
                 }
             }
             MotionEvent.ACTION_UP -> {
@@ -456,16 +462,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val fresh = JustCopied.offer(enabled = ime.feedback.offerCopied, history = ime.feedback.clipboardHistory,
             tools = ime.feedback.keyboardTools, busy = busy, secure = { ime.engine.secure }, fresh = { ClipboardHistory.fresh(context) })
         showCopy(fresh)
-        // Ask appears as soon as it is configured, independently of the Keyboard tools lab.
-        val askAvailable = ime.ask.ready && ime.ask.showInStrip
-        val tools = if (fresh != null) emptyList() else KeyboardTools.tools(enabled = ime.feedback.keyboardTools || askAvailable,
+        val tools = if (fresh != null) emptyList() else KeyboardTools.tools(enabled = ime.feedback.keyboardTools,
             busy = busy, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
             wanted = { tool -> if (tool == StripTool.Ask) false else ime.feedback.stripTool(tool.name.lowercase()) })
-        // Ask is a power-user key, not a suggestion-slot tool: it stays beside suggestions and a note's line,
-        // but never over a dictation, an undo, autofill chips or a just-copied chip.
-        val askHere = askAvailable && idle && !choosing && !noted && !undo && !chips && fresh == null && !ime.engine.secure
         if (asking) statusText.text = askMessage
         noticeRow.visibility = if (noted && !asking) VISIBLE else GONE
         undoBox.visibility = if (undo && !asking) VISIBLE else GONE
@@ -502,7 +503,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         slotRow.visibility = if (show && !asking) VISIBLE else GONE
         toolsRow.visibility = if (tools.isNotEmpty() && !asking) VISIBLE else GONE
         toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
-        toolAsk.visibility = if (asking) VISIBLE else if (askHere) VISIBLE else GONE
         toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
         toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
         toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
@@ -513,7 +513,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             else -> R.string.keyboard_menu_open
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
-        askOrb.running(asking)
     }
     /** The copy chip shows [fresh] (or goes), and goes by itself once the copy is 2 minutes old. */
     private fun showCopy(fresh: CopiedText?) {
@@ -547,7 +546,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         spinner.visibility = if (processing) VISIBLE else GONE
         check.visibility = if (!idle && !processing) VISIBLE else GONE
         hexKey.contentDescription = context.getString(when {
-            idle -> R.string.keyboard_hex
+            idle -> if (ime.ask.ready && ime.ask.showInStrip) R.string.keyboard_hex_ask else R.string.keyboard_hex
             processing -> R.string.keyboard_transcribing
             else -> R.string.keyboard_finish_dictation
         })
