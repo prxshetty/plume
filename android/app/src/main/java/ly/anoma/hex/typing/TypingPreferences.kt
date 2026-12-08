@@ -200,6 +200,11 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var hexKeyLeft: Boolean
         get() = prefs.getBoolean(HEX_KEY_LEFT, false)
         set(value) { prefs.edit().putBoolean(HEX_KEY_LEFT, value).apply() }
+    /** Appearance › Show the Hex menu key: the strip's menu key. Off hides it; sliding on the Hex key still opens
+     * the menu. On by default. */
+    var showMenuKey: Boolean
+        get() = prefs.getBoolean(SHOW_MENU_KEY, true)
+        set(value) { prefs.edit().putBoolean(SHOW_MENU_KEY, value).apply() }
     /** Labs › Keyboard › Volume in the Hex menu: a Volume row that opens Android's own volume panel (#2868).
      * Off by default. */
     var volumeInMenu: Boolean
@@ -317,6 +322,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HEIGHT = "keyboardHeight"
         const val HOLD_DELAY = "holdDelay"
         const val HEX_KEY_LEFT = "hexKeyLeft"
+        const val SHOW_MENU_KEY = "showMenuKey"
         const val VOLUME_IN_MENU = "volumeInMenu"
         const val KEY_CLICK_VOLUME = "keyClickVolume"
         const val KEY_CLICK_PERCENT = "keyClickPercent"

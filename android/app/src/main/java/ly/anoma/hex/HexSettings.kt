@@ -315,6 +315,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val voiceOnly = remember(revision) { typing.voiceOnly }
     val voiceBarFromMenu = remember(revision) { typing.voiceBarFromMenu }
     val hexKeyLeft = remember(revision) { typing.hexKeyLeft }
+    val showMenuKey = remember(revision) { typing.showMenuKey }
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
     var quickDictation by remember { mutableStateOf(QuickDictation.enabled(context)) }
@@ -625,6 +626,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 compactGerman) { typing.compactGerman = it }
                             Rule(); Toggle(stringResource(R.string.hex_key_left), stringResource(R.string.hex_key_left_detail),
                                 hexKeyLeft) { typing.hexKeyLeft = it }
+                            Rule(); Toggle(stringResource(R.string.show_menu_key), stringResource(R.string.show_menu_key_detail),
+                                showMenuKey) { typing.showMenuKey = it }
                             Rule(); KeyClickRows(typing, revision)
                             Rule(); KeyVibrationRows(typing, revision)
                         }

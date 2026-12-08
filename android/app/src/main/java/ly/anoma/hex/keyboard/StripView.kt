@@ -68,13 +68,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val dividers = List(2) { View(context) }
     private var offered = arrayOfNulls<String>(3)
     private val menuKey = TextView(context)
+    private val undoKey = FrameLayout(context)
     // The tools in the hint's place while the strip has nothing else to show (Labs › Keyboard ›
     // Keyboard tools): emoji, paste, Hex's Keyboard settings and undo of the last autocorrection.
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
-    private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     // Labs › Keyboard › Keyboard tools between words: a key at the line's start that swaps the suggestions for the
     // tools and back. The tools stay until the suggestions change (typing, a pick, another field).
@@ -201,7 +201,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.visibility = GONE
         idleRow.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
         toolsRow.gravity = Gravity.CENTER_VERTICAL
-        listOf(toolEmoji, toolPaste, toolClipboard, toolUndo).forEach {
+        listOf(toolEmoji, toolPaste, toolClipboard).forEach {
             toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1))
         }
         toolsRow.visibility = GONE
@@ -244,6 +244,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         copyRow.addView(copyClose, LinearLayout.LayoutParams(dp(40), -1))
         copyRow.visibility = GONE
         idleRow.addView(copyRow, LinearLayout.LayoutParams(0, -1, 1f))
+        undoKey.apply {
+            isFocusable = true; contentDescription = context.getString(R.string.keyboard_undo)
+            addView(icon(R.drawable.ic_undo), LayoutParams(dp(19), dp(19), Gravity.CENTER))
+            setOnClickListener { host.flushRollover(); ime.engine.undoLast() }
+        }
+        idleRow.addView(undoKey, LinearLayout.LayoutParams(dp(40), -1))
         menuKey.apply {
             useInter(550); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
             setOnClickListener { host.flushRollover(); if (choosing) host.closeMenu() else host.openMenu() }
@@ -447,7 +453,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         // after typing, a tap or the next dictation.
         val spoken = idle && !choosing && noting
         val noted = idle && !choosing && notice != null && !spoken
-        val undo = idle && !choosing && undoing && !noted
+        val undo = idle && !choosing && undoing && !noted && !ime.feedback.stripTool("undo")
         // The service's own chips take the slots' place while it has any, and the strip shows nothing
         // else beside them.
         val chips = idle && !choosing && !spoken && !noted && !undo &&
@@ -466,7 +472,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             busy = busy, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
-            wanted = { tool -> if (tool == StripTool.Ask) false else ime.feedback.stripTool(tool.name.lowercase()) })
+            wanted = { tool -> if (tool == StripTool.Ask || tool == StripTool.Undo) false else ime.feedback.stripTool(tool.name.lowercase()) })
         if (asking) statusText.text = askMessage
         noticeRow.visibility = if (noted && !asking) VISIBLE else GONE
         undoBox.visibility = if (undo && !asking) VISIBLE else GONE
@@ -505,7 +511,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
         toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
         toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
-        toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
         statusText.visibility = if (asking || (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null)) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
@@ -513,6 +518,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             else -> R.string.keyboard_menu_open
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
+        menuKey.visibility = if (ime.feedback.showMenuKey || choosing) VISIBLE else GONE
+        undoKey.visibility = if (idle && !choosing && ime.feedback.stripTool("undo") && ime.engine.canUndoLast) VISIBLE else GONE
     }
     /** The copy chip shows [fresh] (or goes), and goes by itself once the copy is 2 minutes old. */
     private fun showCopy(fresh: CopiedText?) {

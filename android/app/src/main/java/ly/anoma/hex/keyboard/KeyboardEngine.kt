@@ -1176,6 +1176,17 @@ internal class KeyboardEngine(
         !secure && target.connected && !hasSelection() && endsWith(it.committed)
     } == true
 
+    /** Whether the strip's Undo key has anything to take back: an autocorrection or a dictation. */
+    val canUndoLast get() = canUndoAutocorrection || dictated?.let { undoable(it) } == true
+
+    /** The strip's Undo key: the most recent Hex action goes back, a correction or a whole dictation. */
+    fun undoLast() {
+        when {
+            canUndoAutocorrection -> undoAutocorrection()
+            dictated != null -> undoDictation()
+        }
+    }
+
     /** The strip's Undo tool: the last autocorrection goes back to exactly what was typed, as Delete
      * right after it does, and what was typed shows as the literal chip. */
     fun undoAutocorrection() {
