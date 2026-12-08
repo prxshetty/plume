@@ -195,7 +195,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }
         // The card follows the finger; only lifting past the threshold regenerates.
         var downX = 0f
-        val threshold = maxOf(dp(48), card.width / 3).toFloat()
+        // Read on touch: card.width is 0 while the card is being built.
+        var threshold = dp(48).toFloat()
         fun settle() {
             card.animate().translationX(0f).alpha(1f).setDuration(180)
                 .setInterpolator(DecelerateInterpolator()).start()
@@ -203,7 +204,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }
         card.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; slid[0] = false; false }
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = e.x; slid[0] = false
+                    threshold = maxOf(dp(48), card.width / 3).toFloat()
+                    false
+                }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val dx = e.x - downX
                     if (dx < 0f) {

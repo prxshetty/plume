@@ -29,7 +29,8 @@ internal class AskClient {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var connection: HttpURLConnection? = null
     @Volatile private var cancelled = false
-    private var thread: Thread? = null
+    /** Bumped by every send and cancel, so a winding-down thread never delivers into a newer request. */
+    @Volatile private var generation = 0
 
     private companion object {
         /** Plain HTTP is for a model on this phone (or the emulator's host), never the network. */
@@ -37,7 +38,8 @@ internal class AskClient {
     }
 
     fun send(preferences: AskPreferences, messages: List<AskMessage>, onDone: (AskOutcome) -> Unit): Boolean {
-        if (thread?.isAlive == true) return false
+        // A cancelled request may still be winding down; its generation makes it harmless, so a new one can start.
+        val gen = ++generation
         cancelled = false
         val url = runCatching { URL(preferences.chatUrl) }.getOrNull()
         if (url == null) {
@@ -50,7 +52,7 @@ internal class AskClient {
         }
         val key = preferences.apiKey
         val body = requestBody(preferences.model, messages)
-        thread = Thread({
+        Thread({
             val outcome = try {
                 post(url, key, body)
             } catch (e: IOException) {
@@ -58,12 +60,13 @@ internal class AskClient {
             } catch (e: Exception) {
                 if (cancelled) AskOutcome.Cancelled else AskOutcome.Failed("bad-answer")
             }
-            if (!cancelled) main.post { if (!cancelled) onDone(outcome) }
+            if (gen == generation && !cancelled) main.post { if (gen == generation && !cancelled) onDone(outcome) }
         }, "Hex ask").apply { isDaemon = true; start() }
         return true
     }
 
     fun cancel() {
+        generation++
         cancelled = true
         connection?.disconnect()
         connection = null
@@ -97,7 +100,8 @@ internal class AskClient {
                 } ?: AskOutcome.Failed("empty")
             }
         } finally {
-            this.connection = null
+            // A newer request may have replaced the shared connection; leave theirs alone.
+            if (this.connection === connection) this.connection = null
             connection.disconnect()
         }
     }
