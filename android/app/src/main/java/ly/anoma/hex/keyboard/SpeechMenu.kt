@@ -153,14 +153,12 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         header(s(R.string.ask_slide_hint))
     }
 
-    /** Every row says what it will do: replace the text Ask read, or insert when there was none. */
     private fun askResultPage() {
         val items = result?.items.orEmpty()
         if (changed) header(s(R.string.ask_changed))
-        val replace = ime.askRunner.input.original.isNotEmpty()
         items.forEach { item ->
             val text = item.text ?: return@forEach
-            resultCard(text, if (replace) R.string.ask_apply_replace else R.string.ask_apply_insert) {
+            resultCard(text) {
                 val edit = ime.applyAskText(text)
                 if (edit != null) { close(); ime.offerAskUndo(edit) }
                 else { changed = true; show(Page.Reply) }
@@ -168,9 +166,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }
     }
 
-    /** A key-coloured card for a result: tap applies it; sliding left and lifting regenerates. [label] says
-     * whether applying replaces the text or inserts it. */
-    private fun resultCard(text: String, label: Int, action: () -> Unit) {
+    /** A key-coloured card for a result: tap applies it; sliding left and lifting regenerates. */
+    private fun resultCard(text: String, action: () -> Unit) {
         val reveal = TextView(context).apply {
             this.text = s(R.string.ask_regenerate)
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -238,11 +235,6 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
             setTextColor(context.getColor(R.color.ink)); setLineSpacing(0f, 1.1f)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(TextView(context).apply {
-            this.text = s(label)
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f); useInter(500); includeFontPadding = false
-            setTextColor(context.getColor(R.color.quiet)); setPadding(dp(10), 0, 0, 0)
-        }, LinearLayout.LayoutParams(-2, -2))
         val wrap = FrameLayout(context).apply {
             addView(reveal, FrameLayout.LayoutParams(-1, -1))
             addView(card, FrameLayout.LayoutParams(-1, -2))
