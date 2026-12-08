@@ -112,7 +112,8 @@ internal class DottedOrb(context: Context, private val animated: Boolean = false
         val c = minOf(width, height) / 2f
         val r = c * 0.82f
         val head = (phase * DOTS.size).toInt()
-        val radiusBase = DotStyle.radius(density) * (c / 11f)
+        // Thin dots on a 24 dp sphere: larger ones merge into a solid disc and hide the motion.
+        val radiusBase = DotStyle.radius(density) * (c / 20f)
         for ((index, dot) in DOTS.withIndex()) {
             // Top dots appear first, bottom last; the eased value is applied once, here.
             val ki = (growth * 2.5f - 1.5f * dot.u).coerceIn(0f, 1f)
