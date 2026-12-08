@@ -1,17 +1,10 @@
 # Hex Mine
 
-A personal fork of the **open-source Hex** Android app, upstream at [anomalyco/hex](https://github.com/anomalyco/hex). Hex is a great voice dictation keyboard; this repository is my copy of it so I can change it, build signed APKs in GitHub Actions and download them from [Releases](../../releases).
+A personal fork of the **open-source Hex** Android app, upstream at [anomalyco/hex](https://github.com/anomalyco/hex). Hex is a great voice dictation keyboard; this repository is my copy with what I like and was too much of a change for this to be a PR.
 
-> **Status:** the app currently built here is upstream Hex with a different app ID and name. The goals below are plans, not shipped changes yet.
-
-- **Download:** open [Releases](../../releases) and get the newest `hex-mine-*.apk`.
 - **Android:** 12 or later, ARM64.
-- **App ID:** `ly.anoma.hex.mine`, shown as **Hex Mine**. It installs beside the official Hex.
+- **App ID:** `ly.anoma.hex.mine`, shown as **Plume**. It installs beside the official Hex.
 - **License:** MIT. See [LICENSE](LICENSE).
-
-Every push to `main` runs the Android unit tests, builds a signed release APK and publishes it as a GitHub Release. All builds use the same signing key, so a newer APK installs over an older one without losing settings. If an earlier build was signed with a different key, uninstall it once first.
-
-## Why this fork
 
 Hex is close to what I want from a keyboard, but a few things get in the way. This is where I'll work through them:
 
@@ -31,8 +24,6 @@ These are goals, not current features. Until they land, every build here is the 
 | `tests/fixtures/hex-words/` | Shared Hex words file test fixtures. |
 | `docs/specs/` | Shared specs referenced by the Android code. |
 | `.github/workflows/android.yml` | Tests, builds the APK and publishes the release. |
-
-The desktop, iOS and Rust parts of upstream are intentionally not included.
 
 ## Build locally
 
