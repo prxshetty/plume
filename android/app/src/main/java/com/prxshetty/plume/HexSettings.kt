@@ -1164,19 +1164,23 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             ?.let { android.graphics.Bitmap.createScaledBitmap(it, 160, 120, true) } else null
     }
     Column(modifier.clickable(role = Role.Button, onClick = onPick)) {
-        Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp))
+        Label(stringResource(R.string.appearance_photo), size = 13, lines = 1,
+            mod = Modifier.padding(bottom = 5.dp))
+        Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(14.dp))
             .border(if (selected) 2.dp else 1.dp, colorResource(if (selected) R.color.ink else R.color.rule),
                 RoundedCornerShape(14.dp))) {
             if (thumb != null) Image(thumb.asImageBitmap(), null, Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop)
             else Label("+", size = 28, mod = Modifier.align(Alignment.Center))
-            if (selected) Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
-                .background(colorResource(R.color.ink)), contentAlignment = Alignment.Center) {
-                Label("✓", size = 12, inverted = true, textAlign = TextAlign.Center)
-            }
+            if (selected) SelectedBadge(Modifier.align(Alignment.TopEnd))
         }
-        Label(stringResource(R.string.appearance_photo), size = 13,
-            mod = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+    }
+}
+
+@Composable private fun SelectedBadge(modifier: Modifier = Modifier) {
+    Box(modifier.size(20.dp).clip(CircleShape).background(colorResource(R.color.ink)),
+        contentAlignment = Alignment.Center) {
+        Label("✓", size = 12, inverted = true, textAlign = TextAlign.Center)
     }
 }
 
@@ -1189,41 +1193,43 @@ internal fun panelBrush(start: Int, end: Int?): androidx.compose.ui.graphics.Bru
     androidx.compose.ui.graphics.Brush.verticalGradient(
         if (end == null) listOf(Color(start), Color(start)) else listOf(Color(start), Color(end)))
 
-/** A gallery card drawn from the theme's own palette: panel (gradient when it has one), two key rows and the
- * accent enter pill, so the preview cannot drift from the keyboard it applies. */
+/** A gallery card drawn from the theme's own palette: the name above a miniature keyboard — small keys in
+ * three rows, a modifier, the spacebar and the accent enter at bottom right — so the preview cannot drift
+ * from the keyboard it applies. */
 @Composable private fun ThemeCard(theme: KeyColor, selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
     val context = LocalContext.current
     val night = LocalConfiguration.current.uiMode
     val paints = remember(theme, night) { KeyPaints(context, theme, KeyStyle.Default) }
     val edge = paints.keyEdge
     Column(modifier.clickable(role = Role.Button, onClick = onPick)) {
-        Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp))
+        Label(stringResource(theme.label), size = 13, lines = 1,
+            mod = Modifier.padding(bottom = 5.dp))
+        Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(14.dp))
             .background(panelBrush(paints.panel, paints.panelEnd))
             .border(if (selected) 2.dp else 1.dp, colorResource(if (selected) R.color.ink else R.color.rule),
                 RoundedCornerShape(14.dp))
-            .padding(10.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(3) {
-                        Box(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                modifier = Modifier.fillMaxSize()) {
+                repeat(3) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
+                        repeat(6) { Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(2.5.dp))
                             .background(Color(paints.key))
-                            .then(if (edge != null) Modifier.border(1.dp, Color(edge), RoundedCornerShape(4.dp)) else Modifier))
+                            .then(if (edge != null) Modifier.border(0.75.dp, Color(edge), RoundedCornerShape(2.5.dp))
+                                else Modifier)) }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.weight(2f).height(12.dp).clip(RoundedCornerShape(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
+                    Box(Modifier.weight(0.8f).fillMaxSize().clip(RoundedCornerShape(2.5.dp))
                         .background(Color(paints.modifier)))
-                    Box(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(4.dp))
+                    Box(Modifier.weight(2.4f).fillMaxSize().clip(RoundedCornerShape(2.5.dp))
+                        .background(Color(paints.modifier)))
+                    Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(2.5.dp))
                         .background(Color(paints.actionColor ?: paints.actionPressed)))
                 }
             }
-            if (selected) Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
-                .background(colorResource(R.color.ink)), contentAlignment = Alignment.Center) {
-                Label("✓", size = 12, inverted = true, textAlign = TextAlign.Center)
-            }
+            if (selected) SelectedBadge(Modifier.align(Alignment.TopEnd))
         }
-        Label(stringResource(theme.label), size = 13,
-            mod = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
     }
 }
 
