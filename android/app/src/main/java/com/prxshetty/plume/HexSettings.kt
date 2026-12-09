@@ -15,6 +15,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +60,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.roundToInt
 import com.prxshetty.plume.ask.AskPreferences
 import com.prxshetty.plume.ask.AskScreenMode
 import com.prxshetty.plume.ask.ScreenReader
@@ -64,6 +68,10 @@ import com.prxshetty.plume.diagnostics.DiagnosticsPage
 import com.prxshetty.plume.feedback.Feedback
 import com.prxshetty.plume.feedback.FeedbackForm
 import com.prxshetty.plume.keyboard.KeyColor
+import com.prxshetty.plume.keyboard.KeyShape
+import com.prxshetty.plume.keyboard.label
+import com.prxshetty.plume.keyboard.KeyPaints
+import com.prxshetty.plume.keyboard.KeyStyle
 import com.prxshetty.plume.keyboard.ClipboardHistory
 import com.prxshetty.plume.keyboard.hexClip
 import com.prxshetty.plume.keyboard.VoiceOnly
@@ -91,6 +99,7 @@ private enum class Page(val title: Int) {
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
+    KeyShapePage(R.string.appearance_key_shape), KeyBorder(R.string.appearance_key_border), Panel(R.string.appearance_panel),
     HoldDelays(R.string.hold_delay), Sounds(R.string.dictation_sound);
     val parent get() = when (this) {
         Diagnostics -> Privacy
@@ -98,7 +107,7 @@ private enum class Page(val title: Int) {
         Sounds -> Dictation
         Language, Styles, SpeechModel, Replacements, WordsFile -> Dictation
         Layout -> Keyboard
-        Height, KeyColors -> Appearance
+        Height, KeyColors, KeyShapePage, KeyBorder, Panel -> Appearance
         Policy, Licences -> Privacy
         Licence -> Licences
         else -> Home
@@ -196,6 +205,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val languageList = automaticChoices.joinToString(stringResource(R.string.language_list_separator)) { it.label }
     val selectedLayout = remember(revision) { typing.layout }
     val height = remember(revision) { typing.height }
+    val keyStyle = remember(revision) { typing.keyStyle }
     val style = remember(revision) { speech.style }
     val translate = remember(revision) { speech.translation }
     val translatable = remember(revision, LocalConfiguration.current) { speech.translatable }
@@ -614,6 +624,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(R.string.key_color), stringResource(R.string.key_color_detail),
                                 stringResource(keyColor.label), action = { open(Page.KeyColors) })
                             Rule()
+                            Entry(stringResource(R.string.appearance_key_shape), stringResource(R.string.appearance_key_shape_detail),
+                                stringResource(keyStyle.shape.label), action = { open(Page.KeyShapePage) })
+                            Rule()
+                            Entry(stringResource(R.string.appearance_key_border), stringResource(R.string.appearance_key_border_detail),
+                                if (keyStyle.border) stringResource(R.string.appearance_on) else stringResource(R.string.appearance_off),
+                                action = { open(Page.KeyBorder) })
+                            Rule()
+                            Entry(stringResource(R.string.appearance_panel), stringResource(R.string.appearance_panel_detail),
+                                if (keyStyle.panelEnd != null) stringResource(R.string.appearance_gradient)
+                                else stringResource(R.string.appearance_off), action = { open(Page.Panel) })
+                            Rule()
                             Entry(stringResource(R.string.settings_keyboard_height),
                                 stringResource(R.string.settings_keyboard_height_detail), stringResource(height.label),
                                 action = { open(Page.Height) })
@@ -890,6 +911,62 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         .background(if (it.keys == null) colorResource(R.color.key) else Color(it.keys.keyFill)))
                                 })
                         }
+                        Rule()
+                        Label(stringResource(R.string.appearance_custom_fill), muted = true, size = 13,
+                            mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                        ColourSwatches(keyStyle.keyFill) { typing.keyStyle = keyStyle.copy(keyFill = it) }
+                        Rule()
+                        Toggle(stringResource(R.string.appearance_auto_contrast),
+                            stringResource(R.string.appearance_auto_contrast_detail), keyStyle.autoContrast) {
+                                typing.keyStyle = keyStyle.copy(autoContrast = it)
+                            }
+                        val ratio = keyStyle.keyFill?.let { fill ->
+                            val label = if (keyStyle.autoContrast) KeyStyle.labelOn(fill).first
+                            else KeyPaints(LocalContext.current, keyColor, keyStyle).ink
+                            KeyStyle.contrast(fill, label)
+                        }
+                        if (ratio != null && ratio < 4.5)
+                            Label(stringResource(R.string.appearance_contrast_warning), size = 13, muted = true, lines = 3,
+                                mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), textAlign = TextAlign.Start)
+                    }
+                    Page.KeyShapePage -> Card {
+                        KeyShape.entries.forEachIndexed { i, it ->
+                            if (i != 0) Rule()
+                            Entry(stringResource(it.label), value = if (keyStyle.shape == it) "✓" else "",
+                                action = { typing.keyStyle = keyStyle.copy(shape = it); open(Page.Appearance) })
+                        }
+                        if (keyStyle.shape == KeyShape.Custom) {
+                            Rule()
+                            AppearanceSlider(stringResource(R.string.appearance_radius), keyStyle.radiusDp, 0f, 32f, 1f) {
+                                typing.keyStyle = keyStyle.copy(radiusDp = it)
+                            }
+                        }
+                    }
+                    Page.KeyBorder -> Card {
+                        Toggle(stringResource(R.string.appearance_border_on), stringResource(R.string.appearance_border_detail),
+                            keyStyle.border) { typing.keyStyle = keyStyle.copy(border = it) }
+                        if (keyStyle.border) {
+                            Rule()
+                            AppearanceSlider(stringResource(R.string.appearance_border_width), keyStyle.borderDp, 0f, 4f, 0.5f) {
+                                typing.keyStyle = keyStyle.copy(borderDp = it)
+                            }
+                            Rule()
+                            Label(stringResource(R.string.appearance_colour), muted = true, size = 13,
+                                mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                            ColourSwatches(keyStyle.borderColor) { typing.keyStyle = keyStyle.copy(borderColor = it) }
+                        }
+                    }
+                    Page.Panel -> Card {
+                        Toggle(stringResource(R.string.appearance_gradient), stringResource(R.string.appearance_gradient_detail),
+                            keyStyle.panelEnd != null) { on ->
+                                typing.keyStyle = keyStyle.copy(panelEnd = if (on) KeyStyle.Swatches[3] else null)
+                            }
+                        if (keyStyle.panelEnd != null) {
+                            Rule()
+                            Label(stringResource(R.string.appearance_colour), muted = true, size = 13,
+                                mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                            ColourSwatches(keyStyle.panelEnd) { typing.keyStyle = keyStyle.copy(panelEnd = it) }
+                        }
                     }
                     Page.HoldDelays -> Card {
                         HoldDelay.entries.forEachIndexed { i, it ->
@@ -1045,6 +1122,41 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     Modifier.size(24.dp), colorFilter = ColorFilter.tint(colorResource(R.color.page)))
             }
         }
+    }
+}
+
+/** One row of colour circles: null is "from theme". Saved when picked; the keyboard rebuilds through the
+ * SharedPreferences listener. */
+@Composable private fun ColourSwatches(selected: Int?, onPick: (Int?) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        (listOf(null) + KeyStyle.Swatches).forEach { colour ->
+            val chosen = colour == selected
+            Box(Modifier.size(26.dp).clip(CircleShape)
+                .background(if (colour == null) colorResource(R.color.modifier) else Color(colour))
+                .border(if (chosen) 2.dp else 1.dp, colorResource(if (chosen) R.color.ink else R.color.rule), CircleShape)
+                .clickable(role = Role.Button) { onPick(colour) })
+        }
+    }
+}
+
+/** A dp slider that saves on drag end; the value shown while dragging is local so a settings recompose can't
+ * move the thumb under the finger. */
+@Composable private fun AppearanceSlider(label: String, initial: Float, min: Float, max: Float, step: Float,
+                                         save: (Float) -> Unit) {
+    var value by remember(initial) { mutableFloatStateOf(initial) }
+    val ink = colorResource(R.color.ink)
+    val track = colorResource(R.color.modifier)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Slider(value = value,
+            onValueChange = { value = (it / step).roundToInt() * step },
+            onValueChangeFinished = { save(value) },
+            valueRange = min..max, steps = ((max - min) / step).roundToInt() - 1,
+            colors = SliderDefaults.colors(thumbColor = ink, activeTrackColor = ink, inactiveTrackColor = track,
+                activeTickColor = track, inactiveTickColor = ink),
+            modifier = Modifier.weight(1f).semantics { contentDescription = label })
+        Label(String.format(Locale.ROOT, "%.1f dp", value), size = 14, mod = Modifier.widthIn(min = 52.dp))
     }
 }
 

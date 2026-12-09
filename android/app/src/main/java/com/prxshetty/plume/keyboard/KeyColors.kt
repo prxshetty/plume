@@ -59,15 +59,21 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
     private companion object { fun opaque(rgb: Int) = rgb or 0xFF000000.toInt() }
 }
 
-/** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the phone). */
-internal class KeyPaints(context: Context, val color: KeyColor) {
+/** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the phone).
+ * Appearance's [style] can override the key fill, draw a border and choose the label contrast. */
+internal class KeyPaints(context: Context, val color: KeyColor, val style: KeyStyle = KeyStyle.Default) {
     private val set = color.keys
-    val key = set?.keyFill ?: context.getColor(R.color.key)
+    private val custom = style.keyFill
+    val key = custom ?: set?.keyFill ?: context.getColor(R.color.key)
     /** Shift, delete, ?123, enter and the other special keys: one colour with the letters under a theme, as on iPhone. */
-    val modifier = set?.keyFill ?: context.getColor(R.color.modifier)
-    val pressed = set?.keyPressedFill ?: context.getColor(R.color.pressed)
-    val ink = set?.ink ?: context.getColor(R.color.ink)
-    val quiet = set?.quiet ?: context.getColor(R.color.quiet)
+    val modifier = custom ?: set?.keyFill ?: context.getColor(R.color.modifier)
+    val pressed = custom?.let(::shade) ?: set?.keyPressedFill ?: context.getColor(R.color.pressed)
+    val ink = if (custom != null && style.autoContrast) KeyStyle.labelOn(key).first else set?.ink ?: context.getColor(R.color.ink)
+    val quiet = if (custom != null && style.autoContrast)
+        (if (ink == Color.BLACK) opaque(0x525763) else 0xB3FFFFFF.toInt())
+    else set?.quiet ?: context.getColor(R.color.quiet)
+    /** The border colour: Appearance's choice, else the theme's held-key step. */
+    val border get() = style.borderColor ?: popupRim
     val popup = set?.bubbleFill ?: context.getColor(R.color.sheet)
     val popupRim = set?.functionHeldFill ?: context.getColor(R.color.modifier)
     /** A held key's chosen option: Automatic inverts it; a theme puts it on a lighter square, as on iPhone. */
@@ -79,6 +85,10 @@ internal class KeyPaints(context: Context, val color: KeyColor) {
     val actionPressed get() = set?.actionPressedFill ?: pressed
 
     companion object {
+        /** A custom fill's pressed step, a little darker at the same hue. */
+        private fun shade(c: Int) = Color.rgb((Color.red(c) * 0.82f).toInt(), (Color.green(c) * 0.82f).toInt(),
+            (Color.blue(c) * 0.82f).toInt())
+        private fun opaque(rgb: Int) = rgb or 0xFF000000.toInt()
         fun isAction(editorAction: Int) = editorAction == EditorInfo.IME_ACTION_SEND || editorAction == EditorInfo.IME_ACTION_GO ||
             editorAction == EditorInfo.IME_ACTION_SEARCH || editorAction == EditorInfo.IME_ACTION_DONE
     }

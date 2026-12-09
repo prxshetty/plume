@@ -11,6 +11,7 @@ import com.prxshetty.plume.keyboard.KeyClick
 import com.prxshetty.plume.keyboard.KeyVibration
 import com.prxshetty.plume.keyboard.KeyboardHeight
 import com.prxshetty.plume.keyboard.KeyColor
+import com.prxshetty.plume.keyboard.KeyStyle
 import com.prxshetty.plume.speech.Spoken
 
 internal class TypingPreferences(private val prefs: SharedPreferences) {
@@ -261,6 +262,10 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         set(value) { prefs.edit().putString(KEY_COLOR, value.key).apply() }
     /** The colours the keys are drawn in: [keyColor] while the lab is on, else Automatic. */
     val drawnKeyColor get() = keyColor
+    /** Appearance's one versioned key/border/panel descriptor, stored as a single value. */
+    var keyStyle: KeyStyle
+        get() = KeyStyle.decode(prefs.getString(KEY_STYLE, null))
+        set(value) { prefs.edit().putString(KEY_STYLE, value.encode()).apply() }
     /** Labs › Keyboard › Test keyboard on Home: the practice field moves from Keyboard to Home (#2801). Off by default. */
     var testKeyboardOnHome: Boolean
         get() = prefs.getBoolean(TEST_KEYBOARD_ON_HOME, false)
@@ -330,6 +335,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val KEY_VIBRATION_PERCENT = "keyVibrationPercent"
         const val KEY_COLORS = "keyColors"
         const val KEY_COLOR = "keyColor"
+        const val KEY_STYLE = "keyStyle"
         const val TEST_KEYBOARD_ON_HOME = "testKeyboardOnHome"
     }
 }

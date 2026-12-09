@@ -2,6 +2,8 @@ package com.prxshetty.plume.keyboard
 
 import android.content.Context
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -16,8 +18,8 @@ import com.prxshetty.plume.typing.Suggestion
 
 /** The keyboard's root view: the strip, then the keys or the Hex menu in their place. */
 internal class KeyboardView(context: Context, private val ime: HexKeyboard) : LinearLayout(context), KeyboardSurface {
-    /** Labs › Keyboard › Key colors as these keys were built: another choice builds a new view. */
-    val paints = KeyPaints(context, ime.feedback.drawnKeyColor)
+    /** Labs › Keyboard › Key colors and Appearance's key style as these keys were built: another choice builds a view. */
+    val paints = KeyPaints(context, ime.feedback.drawnKeyColor, ime.feedback.keyStyle)
     private val feedback = LetterFeedback(this, paints)
     /** The rows' height these keys were built at (Settings › Keyboard › Height on this screen). */
     private val size = KeySize.of(resources, ime.feedback.height)
@@ -45,7 +47,11 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
             }
             insets
         }
-        setBackgroundColor(context.getColor(R.color.keyboard))
+        // A gradient belongs to the panel, not to each key: one drawable, and the keys stay legible over it.
+        val panel = context.getColor(R.color.keyboard)
+        val end = paints.style.panelEnd
+        background = if (end == null) ColorDrawable(panel)
+        else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(panel, end))
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }
@@ -56,6 +62,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */
     fun sized(height: KeyboardHeight) = size.height == height
     fun colored(color: KeyColor) = paints.color == color
+    fun styled(style: KeyStyle) = paints.style == style
 
     override fun showPage(page: KeyboardPage) {
         keys.showPage(page)

@@ -197,7 +197,7 @@ class HexKeyboard : InputMethodService() {
     internal val emojiSearchIndex by lazy { EmojiSearchIndex(assets, words) }
     private val typingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
-        if (key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR) recolor()
+        if (key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR || key == TypingPreferences.KEY_STYLE) recolor()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
         if (key == TypingPreferences.SWIFTKEY_LAYOUT) engine.swiftKeyLayoutChanged()
         if (key == TypingPreferences.COMPACT_GERMAN) engine.compactGermanChanged()
@@ -445,7 +445,8 @@ class HexKeyboard : InputMethodService() {
         }
         // Settings › Keyboard › Height or Labs › Keyboard › Key colors changed while a dictation ran: the new keys
         // now, before they show.
-        if (view?.sized(feedback.height) == false || view?.colored(feedback.drawnKeyColor) == false) setInputView(inputView())
+        if (view?.sized(feedback.height) == false || view?.colored(feedback.drawnKeyColor) == false ||
+            view?.styled(feedback.keyStyle) == false) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
         if (typeChanged) view?.closeMenu(configure = false)
@@ -663,7 +664,7 @@ class HexKeyboard : InputMethodService() {
      * dictation is running (its bar stays until it ends; the next time the keyboard opens has them). */
     private fun resize() {
         val old = view ?: return
-        if (old.sized(feedback.height) || capture.phase != SpeechPhase.Idle) return
+        if (old.sized(feedback.height) || old.styled(feedback.keyStyle) || capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (isInputViewShown) { engine.configureTyping(keepWord = true); view?.status(capture.phase, idleHint()) }

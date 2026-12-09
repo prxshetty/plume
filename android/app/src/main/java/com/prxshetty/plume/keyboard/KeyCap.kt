@@ -2,8 +2,6 @@ package com.prxshetty.plume.keyboard
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.graphics.Rect
 import android.text.TextPaint
@@ -51,13 +49,10 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
         fill(fill)
         addView(face, LayoutParams(-1, -1))
     }
-    /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. */
+    /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. The
+     * drawn shape follows Appearance; the whole view stays the touch target. */
     fun fill(fill: Int, pressed: Int = paints.pressed) {
-        fun shape(c: Int) = GradientDrawable().apply { cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density; setColor(c) }
-        face.background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
-            addState(intArrayOf(), shape(fill))
-        }
+        face.background = keyBackground(fill, pressed, paints, resources.displayMetrics.density)
     }
     // A tap as each key goes down, as on Gboard. The click is the system's own, so it follows Touch
     // sounds as iPhone Hex's follows Keyboard clicks; Labs › Keyboard › Key click volume sets its level ([KeyClick]).

@@ -5,7 +5,6 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.text.SpannableString
 import android.text.Spanned
@@ -671,7 +670,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private inner class PadBlock(private val cells: Float, private val top: Int, private val under: Int) : FrameLayout(context) {
         val lines = LinearLayout(context).apply { orientation = VERTICAL }
         private val column = ScrollView(context).apply {
-            background = GradientDrawable().apply { cornerRadius = KeyboardMetrics.CORNER * density; setColor(modifier) }
+            background = keyBackground(modifier, caps.paints.pressed, caps.paints, density)
             clipToOutline = true; isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER
         }
         private val items = LinearLayout(context).apply { orientation = VERTICAL }
