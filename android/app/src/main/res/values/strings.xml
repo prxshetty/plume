@@ -407,10 +407,7 @@
     <string name="theme_rose_milk">Rose Milk</string>
     <string name="theme_ocean_mist">Ocean Mist</string>
     <string name="theme_ink_mono">Ink Mono</string>
-    <string name="appearance_default_section">Default</string>
-    <string name="appearance_colours_section">Colours</string>
-    <string name="appearance_my_themes">My themes</string>
-    <string name="appearance_photo">Photo background</string>
+    <string name="appearance_photo">Photo</string>
     <string name="appearance_photo_detail">A photo fills the keyboard panel behind the keys</string>
     <string name="appearance_photo_remove">Remove photo</string>
     <string name="appearance_photo_failed">That photo could not be used</string>
@@ -565,3 +562,6 @@
     <string name="quick_copied">Copied. Paste it where you were typing.</string>
     <string name="quick_close">Close</string>
 </resources>
+
+
+

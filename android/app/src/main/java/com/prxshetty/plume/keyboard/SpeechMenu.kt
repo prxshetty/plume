@@ -24,8 +24,9 @@ import com.prxshetty.plume.useInter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Stays inside the IME window; opening a choice never changes the active editor. */
-internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
+/** Stays inside the IME window; opening a choice never changes the active editor. Its text uses the theme
+ * palette ([paints]) because the menu sits on the themed panel, where system day/night colours can vanish. */
+internal class SpeechMenu(context: Context, private val ime: HexKeyboard, private val paints: KeyPaints,
                           private val title: (String) -> Unit, private val close: () -> Unit) : ScrollView(context) {
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
@@ -36,7 +37,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
-    private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
+    private val clipboard = ClipboardPage(context, body, paints, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
     private var result: AskOutcome.Reply? = null
     private var changed = false
     private var direct = false
@@ -171,7 +172,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             this.text = s(R.string.ask_regenerate)
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); useInter(500); includeFontPadding = false
-            setTextColor(context.getColor(R.color.quiet)); setPadding(dp(16), 0, dp(16), 0)
+            setTextColor(paints.quiet); setPadding(dp(16), 0, dp(16), 0)
             alpha = 0f
         }
         val slid = booleanArrayOf(false)
@@ -183,7 +184,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             setPadding(dp(16), dp(12), dp(16), dp(12))
             background = GradientDrawable().apply {
                 cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density
-                setColor(context.getColor(R.color.key))
+                setColor(paints.key)
             }
             setOnClickListener { if (!slid[0]) { tap(context, ime.feedback.haptics, Tap.Press); action() } }
         }
@@ -232,7 +233,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         card.addView(TextView(context).apply {
             this.text = text
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(450); includeFontPadding = false
-            setTextColor(context.getColor(R.color.ink)); setLineSpacing(0f, 1.1f)
+            setTextColor(paints.ink); setLineSpacing(0f, 1.1f)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val wrap = FrameLayout(context).apply {
             addView(reveal, FrameLayout.LayoutParams(-1, -1))
@@ -255,7 +256,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         body.addView(TextView(context).apply {
             this.text = text
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f); useInter(500); includeFontPadding = false
-            setTextColor(context.getColor(R.color.quiet)); setPadding(dp(16), dp(10), dp(16), dp(2))
+            setTextColor(paints.quiet); setPadding(dp(16), dp(10), dp(16), dp(2))
         }, LinearLayout.LayoutParams(-1, -2))
     }
 
@@ -275,10 +276,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }
         fun text(s: String, weight: Int, color: Int) = TextView(context).apply {
             text = s; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(weight); includeFontPadding = false
-            setTextColor(context.getColor(color)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setTextColor(color); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        line.addView(text(label, 500, R.color.ink), LinearLayout.LayoutParams(0, -2, 1f))
-        line.addView(text(value, 450, R.color.quiet))
+        line.addView(text(label, 500, paints.ink), LinearLayout.LayoutParams(0, -2, 1f))
+        line.addView(text(value, 450, paints.quiet))
         body.addView(line)
     }
 }

@@ -18,6 +18,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
+import com.prxshetty.plume.keyboard.KeyPaints
 import com.prxshetty.plume.keyboard.VoiceBarView
 import com.prxshetty.plume.keyboard.speechNote
 import com.prxshetty.plume.speech.DictationPlace
@@ -88,7 +89,9 @@ class SpeechRequestActivity : Activity(), OfflineScreen {
         if (!SpeechRequests.enabled(this)) { finish(); return }
         window.setDecorFitsSystemWindows(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-        bar = VoiceBarView(this, ::primary, cancel = { close(sound = true) }).apply { isClickable = true }
+        val typing = com.prxshetty.plume.typing.TypingPreferences(this)
+        bar = VoiceBarView(this, KeyPaints(this, typing.drawnKeyColor, typing.keyStyle),
+            ::primary, cancel = { close(sound = true) }).apply { isClickable = true }
         capture = MicCapture(applicationContext, LocalSpeech(applicationContext, DictationPlace.SpeechRequest), DictationPlace.SpeechRequest,
             update = ::status, meter = { bar.setLevel(it) }, insert = { text, _, _, _, _ -> answer(text) })
         // A tap outside the bar returns nothing, as Back does.

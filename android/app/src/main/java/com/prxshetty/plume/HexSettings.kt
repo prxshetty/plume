@@ -2,6 +2,7 @@ package com.prxshetty.plume
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.graphics.BitmapFactory
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -36,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -907,25 +910,24 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                     Page.KeyColors -> Card {
-                        Label(stringResource(R.string.appearance_my_themes), muted = true, size = 13,
-                            mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                        // The theme is the base palette: picking one clears every override and stays on this page.
+                        // One unified grid: the photo theme first, then every palette. Picking a theme clears
+                        // every override and stays on this page; the photo card loads the picker until a photo
+                        // exists, after which tapping it simply applies it again.
                         fun pick(theme: KeyColor) { typing.keyStyle = keyStyle.clearColours(); typing.keyColor = theme }
-                        Label(stringResource(R.string.appearance_default_section), muted = true, size = 13,
-                            mod = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                        KeyColor.entries.take(4).chunked(2).forEach { row ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEach { ThemeCard(it, it == keyColor, Modifier.weight(1f)) { pick(it) } }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
-                            }
+                        fun pickPhoto() {
+                            if (PanelPhoto.file(context).exists())
+                                typing.keyStyle = typing.keyStyle.copy(panelImage = true)
+                            else photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
-                        Label(stringResource(R.string.appearance_colours_section), muted = true, size = 13,
-                            mod = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                        KeyColor.entries.drop(4).chunked(2).forEach { row ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        val cards = listOf<KeyColor?>(null) + KeyColor.entries
+                        cards.chunked(2).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEach { ThemeCard(it, it == keyColor, Modifier.weight(1f)) { pick(it) } }
+                                row.forEach { theme ->
+                                    if (theme == null) PhotoCard(keyStyle.panelImage, Modifier.weight(1f)) { pickPhoto() }
+                                    else ThemeCard(theme, theme == keyColor, Modifier.weight(1f)) { pick(theme) }
+                                }
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
@@ -956,13 +958,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Label(stringResource(R.string.appearance_background), muted = true, size = 13,
                             mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
                         if (keyStyle.panelImage) {
-                            Toggle(stringResource(R.string.appearance_photo), stringResource(R.string.appearance_photo_detail), true) {
-                                typing.keyStyle = keyStyle.copy(panelImage = false)
-                            }
-                            Entry(stringResource(R.string.appearance_photo_remove), action = {
-                                PanelPhoto.delete(context)
-                                typing.keyStyle = keyStyle.copy(panelImage = false)
-                            })
+                            Entry(stringResource(R.string.appearance_photo_remove),
+                                stringResource(R.string.appearance_photo_detail), action = {
+                                    PanelPhoto.delete(context)
+                                    typing.keyStyle = keyStyle.copy(panelImage = false)
+                                })
                         } else {
                             ColourSwatches(keyStyle.panel) { typing.keyStyle = keyStyle.copy(panel = it) }
                             Toggle(stringResource(R.string.appearance_gradient), stringResource(R.string.appearance_gradient_detail),
@@ -973,10 +973,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 }
                             if (paints.panelEnd != null)
                                 ColourSwatches(keyStyle.panelEnd ?: paints.panelEnd) { typing.keyStyle = keyStyle.copy(panelEnd = it, noGradient = false) }
-                            Toggle(stringResource(R.string.appearance_photo), stringResource(R.string.appearance_photo_detail), false) { on ->
-                                if (on) photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }
                         }
                         val background = if (keyStyle.shape == KeyShape.Flat) paints.panel else paints.key
                         val lowContrast = KeyStyle.contrast(background, paints.ink) < 4.5 ||
@@ -1158,6 +1154,32 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     }
 }
 
+/** The photo theme card: a thumbnail once a photo exists, a + until then. Tapping loads the picker or
+ * reapplies the photo; other theme cards clear it like any override. */
+@Composable private fun PhotoCard(selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
+    val context = LocalContext.current
+    val modified = remember { PanelPhoto.file(context).let { if (it.exists()) it.lastModified() else -1L } }
+    val thumb = remember(modified) {
+        if (modified > 0) BitmapFactory.decodeFile(PanelPhoto.file(context).path)
+            ?.let { android.graphics.Bitmap.createScaledBitmap(it, 160, 120, true) } else null
+    }
+    Column(modifier.clickable(role = Role.Button, onClick = onPick)) {
+        Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp))
+            .border(if (selected) 2.dp else 1.dp, colorResource(if (selected) R.color.ink else R.color.rule),
+                RoundedCornerShape(14.dp))) {
+            if (thumb != null) Image(thumb.asImageBitmap(), null, Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop)
+            else Label("+", size = 28, mod = Modifier.align(Alignment.Center))
+            if (selected) Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
+                .background(colorResource(R.color.ink)), contentAlignment = Alignment.Center) {
+                Label("✓", size = 12, inverted = true, textAlign = TextAlign.Center)
+            }
+        }
+        Label(stringResource(R.string.appearance_photo), size = 13,
+            mod = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+    }
+}
+
 /** A theme is the base palette: picking one drops every override, keeping the shape. */
 private fun KeyStyle.clearColours() = copy(key = null, text = null, panel = null, panelEnd = null,
     noGradient = false, popup = null, autoText = true, panelImage = false)
@@ -1192,7 +1214,7 @@ internal fun panelBrush(start: Int, end: Int?): androidx.compose.ui.graphics.Bru
                     Box(Modifier.weight(2f).height(12.dp).clip(RoundedCornerShape(4.dp))
                         .background(Color(paints.modifier)))
                     Box(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(4.dp))
-                        .background(Color(paints.actionPressed)))
+                        .background(Color(paints.actionColor ?: paints.actionPressed)))
                 }
             }
             if (selected) Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)

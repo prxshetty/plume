@@ -58,7 +58,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
         background = panelBackground(context, paints)
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }
+        menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu).apply { visibility = GONE }
         addView(menu, LayoutParams(-1, keys.menuHeight))
         status(SpeechPhase.Idle, context.getString(R.string.keyboard_hint_hold))
     }

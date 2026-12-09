@@ -336,7 +336,8 @@ class HexKeyboard : InputMethodService() {
         val kind = barKind()
         if (kind != null) {
             view = null; engine.surface = null
-            return VoiceBarView(this, ::tapVoice, ::cancelVoiceOnly, collapsed = kind).also { bar = it; left = false }
+            return VoiceBarView(this, KeyPaints(this, feedback.drawnKeyColor, feedback.keyStyle),
+                ::tapVoice, ::cancelVoiceOnly, collapsed = kind).also { bar = it; left = false }
         }
         bar = null
         return KeyboardView(this, this).also {

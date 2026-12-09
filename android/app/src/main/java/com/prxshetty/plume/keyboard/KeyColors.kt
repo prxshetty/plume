@@ -172,6 +172,8 @@ internal class KeyPaints(context: Context, val color: KeyColor, val style: KeySt
     val panelImage get() = resolved.panelImage
 
     fun action(editorAction: Int): Int? = set?.actionFill?.takeIf { isAction(editorAction) }
+    /** The theme's accent, for the enter key in every field (Automatic has none and keeps its modifier key). */
+    val actionColor get() = set?.actionFill
     val actionPressed get() = set?.actionPressedFill ?: pressed
 
     companion object {
