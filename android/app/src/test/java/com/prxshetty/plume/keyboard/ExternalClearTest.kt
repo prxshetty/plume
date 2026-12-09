@@ -1,5 +1,6 @@
 package com.prxshetty.plume.keyboard
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -23,6 +24,8 @@ class ExternalClearTest {
     }
 
     @Before fun reset() = ExternalClearStats.reset()
+    // Diagnostics reports the counts; a test must not leak a line into another test's expected report.
+    @After fun clearStats() = ExternalClearStats.reset()
 
     @Test fun `an empty field after the wait ends the dictation`() {
         val h = Harness()
