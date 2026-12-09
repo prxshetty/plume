@@ -99,7 +99,7 @@ private enum class Page(val title: Int) {
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
-    KeyShapePage(R.string.appearance_key_shape), KeyBorder(R.string.appearance_key_border), Panel(R.string.appearance_panel),
+    KeyShapePage(R.string.appearance_key_shape), Panel(R.string.appearance_panel),
     HoldDelays(R.string.hold_delay), Sounds(R.string.dictation_sound);
     val parent get() = when (this) {
         Diagnostics -> Privacy
@@ -107,7 +107,7 @@ private enum class Page(val title: Int) {
         Sounds -> Dictation
         Language, Styles, SpeechModel, Replacements, WordsFile -> Dictation
         Layout -> Keyboard
-        Height, KeyColors, KeyShapePage, KeyBorder, Panel -> Appearance
+        Height, KeyColors, KeyShapePage, Panel -> Appearance
         Policy, Licences -> Privacy
         Licence -> Licences
         else -> Home
@@ -627,10 +627,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(R.string.appearance_key_shape), stringResource(R.string.appearance_key_shape_detail),
                                 stringResource(keyStyle.shape.label), action = { open(Page.KeyShapePage) })
                             Rule()
-                            Entry(stringResource(R.string.appearance_key_border), stringResource(R.string.appearance_key_border_detail),
-                                if (keyStyle.border) stringResource(R.string.appearance_on) else stringResource(R.string.appearance_off),
-                                action = { open(Page.KeyBorder) })
-                            Rule()
                             Entry(stringResource(R.string.appearance_panel), stringResource(R.string.appearance_panel_detail),
                                 if (keyStyle.panelEnd != null) stringResource(R.string.appearance_gradient)
                                 else stringResource(R.string.appearance_off), action = { open(Page.Panel) })
@@ -905,22 +901,30 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         KeyColor.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "",
-                                action = { typing.keyColor = it; open(Page.Appearance) },
+                                // A custom fill is a child of the theme: choosing a theme clears it so the theme works.
+                                action = { typing.keyStyle = keyStyle.copy(keyFill = null); typing.keyColor = it; open(Page.Appearance) },
                                 leading = {
                                     Box(Modifier.size(18.dp).clip(CircleShape)
                                         .background(if (it.keys == null) colorResource(R.color.key) else Color(it.keys.keyFill)))
                                 })
                         }
                         Rule()
-                        Label(stringResource(R.string.appearance_custom_fill), muted = true, size = 13,
+                        Label(stringResource(R.string.appearance_colour_hierarchy), muted = true, size = 13, lines = 3,
                             mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                        ColourSwatches(keyStyle.keyFill) { typing.keyStyle = keyStyle.copy(keyFill = it) }
+                        if (keyStyle.shape == KeyShape.Flat) {
+                            Label(stringResource(R.string.appearance_flat_no_fill), size = 13, muted = true,
+                                mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), textAlign = TextAlign.Start)
+                        } else {
+                            Label(stringResource(R.string.appearance_custom_fill), muted = true, size = 13,
+                                mod = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                            ColourSwatches(keyStyle.keyFill) { typing.keyStyle = keyStyle.copy(keyFill = it) }
+                        }
                         Rule()
                         Toggle(stringResource(R.string.appearance_auto_contrast),
                             stringResource(R.string.appearance_auto_contrast_detail), keyStyle.autoContrast) {
                                 typing.keyStyle = keyStyle.copy(autoContrast = it)
                             }
-                        val ratio = keyStyle.keyFill?.let { fill ->
+                        val ratio = keyStyle.keyFill?.takeIf { keyStyle.shape != KeyShape.Flat }?.let { fill ->
                             val label = if (keyStyle.autoContrast) KeyStyle.labelOn(fill).first
                             else KeyPaints(LocalContext.current, keyColor, keyStyle).ink
                             KeyStyle.contrast(fill, label)
@@ -933,27 +937,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         KeyShape.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), value = if (keyStyle.shape == it) "✓" else "",
-                                action = { typing.keyStyle = keyStyle.copy(shape = it); open(Page.Appearance) })
+                                action = {
+                                    // No face to fill: drop the custom fill so a later shape doesn't resurrect it.
+                                    typing.keyStyle = keyStyle.copy(shape = it, keyFill = if (it == KeyShape.Flat) null else keyStyle.keyFill)
+                                    open(Page.Appearance)
+                                })
                         }
                         if (keyStyle.shape == KeyShape.Custom) {
                             Rule()
                             AppearanceSlider(stringResource(R.string.appearance_radius), keyStyle.radiusDp, 0f, 32f, 1f) {
                                 typing.keyStyle = keyStyle.copy(radiusDp = it)
                             }
-                        }
-                    }
-                    Page.KeyBorder -> Card {
-                        Toggle(stringResource(R.string.appearance_border_on), stringResource(R.string.appearance_border_detail),
-                            keyStyle.border) { typing.keyStyle = keyStyle.copy(border = it) }
-                        if (keyStyle.border) {
-                            Rule()
-                            AppearanceSlider(stringResource(R.string.appearance_border_width), keyStyle.borderDp, 0f, 4f, 0.5f) {
-                                typing.keyStyle = keyStyle.copy(borderDp = it)
-                            }
-                            Rule()
-                            Label(stringResource(R.string.appearance_colour), muted = true, size = 13,
-                                mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                            ColourSwatches(keyStyle.borderColor) { typing.keyStyle = keyStyle.copy(borderColor = it) }
                         }
                     }
                     Page.Panel -> Card {

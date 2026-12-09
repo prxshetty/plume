@@ -385,7 +385,8 @@ class HexKeyboard : InputMethodService() {
      * built again in the new colours, at once unless a dictation is running; then the next showing has them. */
     private fun recolor() {
         val old = view ?: return
-        if (old.colored(feedback.drawnKeyColor) || capture.phase != SpeechPhase.Idle) return
+        // A colour *or* a style change rebuilds, so a floating keyboard shows either one immediately.
+        if ((old.colored(feedback.drawnKeyColor) && old.styled(feedback.keyStyle)) || capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (!isInputViewShown) return

@@ -262,7 +262,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         set(value) { prefs.edit().putString(KEY_COLOR, value.key).apply() }
     /** The colours the keys are drawn in: [keyColor] while the lab is on, else Automatic. */
     val drawnKeyColor get() = keyColor
-    /** Appearance's one versioned key/border/panel descriptor, stored as a single value. */
+    /** Appearance's one versioned shape/panel descriptor, stored as a single value. */
     var keyStyle: KeyStyle
         get() = KeyStyle.decode(prefs.getString(KEY_STYLE, null))
         set(value) { prefs.edit().putString(KEY_STYLE, value.encode()).apply() }

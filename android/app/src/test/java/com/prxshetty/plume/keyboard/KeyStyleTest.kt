@@ -13,10 +13,15 @@ class KeyStyleTest {
     }
 
     @Test fun `a descriptor survives one versioned value`() {
-        val style = KeyStyle(shape = KeyShape.Pill, radiusDp = 12f, border = true, borderDp = 2f,
-            borderColor = 0xFF123456.toInt(), keyFill = 0xFFFFFFFF.toInt(), panelEnd = 0xFF3A4A5A.toInt(),
-            autoContrast = false)
+        val style = KeyStyle(shape = KeyShape.Pill, radiusDp = 12f,
+            keyFill = 0xFFFFFFFF.toInt(), panelEnd = 0xFF3A4A5A.toInt(), autoContrast = false)
         assertEquals(style, KeyStyle.decode(style.encode()))
+    }
+
+    @Test fun `an old border value is dropped without losing the other choices`() {
+        val old = """{"v":1,"shape":"Pill","radius":12.0,"border":true,"borderDp":2.0,"borderColor":"ff123456","keyFill":"ffffffff","autoContrast":true}"""
+        assertEquals(KeyStyle(shape = KeyShape.Pill, radiusDp = 12f, keyFill = 0xFFFFFFFF.toInt()),
+            KeyStyle.decode(old))
     }
 
     @Test fun `a pill radius is half the shorter side and flat draws nothing`() {

@@ -21,9 +21,7 @@ internal data class KeyStyle(
     val version: Int = VERSION,
     val shape: KeyShape = KeyShape.Rounded,
     val radiusDp: Float = 7f,
-    val border: Boolean = false,
-    val borderDp: Float = 1f,
-    val borderColor: Int? = null,
+    /** Child of the chosen KeyColor theme: overrides the key face and everything derived from it. */
     val keyFill: Int? = null,
     val panelEnd: Int? = null,
     val autoContrast: Boolean = true,
@@ -41,16 +39,14 @@ internal data class KeyStyle(
         put("v", VERSION)
         put("shape", shape.name)
         put("radius", radiusDp.toDouble())
-        put("border", border)
-        put("borderDp", borderDp.toDouble())
-        put("borderColor", borderColor?.let { hex(it) })
         put("keyFill", keyFill?.let { hex(it) })
         put("panelEnd", panelEnd?.let { hex(it) })
         put("autoContrast", autoContrast)
     }.toString()
 
     companion object {
-        const val VERSION = 1
+        /** 1 had borders, which are gone; its other fields still mean the same and are carried forward. */
+        const val VERSION = 2
         val Default = KeyStyle()
 
         /** A few colours for the custom overrides, beside "from theme". Opaque ARGB values. */
@@ -61,16 +57,15 @@ internal data class KeyStyle(
             if (value.isNullOrEmpty()) return Default
             return try {
                 val json = JSONObject(value)
-                if (json.optInt("v", -1) != VERSION) return Default
+                val stored = json.optInt("v", -1)
+                if (stored !in 1..VERSION) return Default
                 Default.copy(
                     shape = runCatching { KeyShape.valueOf(json.getString("shape")) }.getOrDefault(Default.shape),
                     radiusDp = json.optDouble("radius", Default.radiusDp.toDouble()).toFloat().coerceIn(0f, 32f),
-                    border = json.optBoolean("border", Default.border),
-                    borderDp = json.optDouble("borderDp", Default.borderDp.toDouble()).toFloat().coerceIn(0f, 4f),
-                    borderColor = json.stringColour("borderColor"),
                     keyFill = json.stringColour("keyFill"),
                     panelEnd = json.stringColour("panelEnd"),
-                    autoContrast = json.optBoolean("autoContrast", Default.autoContrast))
+                    autoContrast = json.optBoolean("autoContrast", Default.autoContrast),
+                    version = VERSION)
             } catch (_: Throwable) { Default }
         }
 

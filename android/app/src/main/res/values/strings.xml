@@ -402,25 +402,22 @@
     <string name="key_color_forest">Forest</string>
     <string name="key_color_ember">Ember</string>
     <string name="key_color_burgundy">Burgundy</string>
-    <!-- Appearance: one versioned shape/border/panel descriptor, saved in "typing". -->
+    <!-- Appearance: one versioned shape/panel descriptor, saved in "typing". -->
     <string name="appearance_key_shape">Key shape</string>
-    <string name="appearance_key_shape_detail">Rounded, pill, square, flat or a corner radius you choose</string>
-    <string name="appearance_key_border">Key borders</string>
-    <string name="appearance_key_border_detail">Draw a border around each key</string>
+    <string name="appearance_key_shape_detail">Rounded, pill, square, none or a corner radius you choose</string>
     <string name="appearance_panel">Keyboard background</string>
     <string name="appearance_panel_detail">Solid colour or a gradient</string>
     <string name="appearance_shape_rounded">Rounded</string>
     <string name="appearance_shape_pill">Pill</string>
     <string name="appearance_shape_square">Square</string>
-    <string name="appearance_shape_flat">No fill</string>
+    <string name="appearance_shape_flat">None</string>
     <string name="appearance_shape_custom">Custom</string>
     <string name="appearance_on">On</string>
     <string name="appearance_off">Off</string>
     <string name="appearance_radius">Corner radius</string>
-    <string name="appearance_border_on">Borders</string>
-    <string name="appearance_border_detail">The border is drawn on the key face; the touch target stays the same</string>
-    <string name="appearance_border_width">Border width</string>
     <string name="appearance_colour">Colour</string>
+    <string name="appearance_colour_hierarchy">A colour sets every key colour, including the pop-up. A custom fill is a child of that colour: picking another colour clears it.</string>
+    <string name="appearance_flat_no_fill">None draws no key face, so a key fill has nothing to colour. Choose a shape to use a custom fill.</string>
     <string name="appearance_custom_fill">Custom key fill</string>
     <string name="appearance_auto_contrast">Automatic label contrast</string>
     <string name="appearance_auto_contrast_detail">Chooses black or white labels for the fill you pick</string>
