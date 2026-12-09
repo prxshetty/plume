@@ -8,30 +8,19 @@ Plume is my personal fork of the open-source **Hex** Android dictation keyboard 
 
 ## What Plume adds
 
-Additions, improvements and fixes over the base Hex Android app:
+What is different from the base Hex Android app, briefly:
 
-| Area | Change | Kind |
-| --- | --- | --- |
-| Ask (AI) | Optional AI replies from any OpenAI-compatible endpoint, one tap from the Hex key, with three reply options or one answer | Added |
-| Ask (AI) | Screen context: Off, Text (the app’s visible words) or Picture (a screenshot), with an optional accessibility grant | Added |
-| Ask (AI) | Result cards: tap to replace the text Ask read or insert at the cursor, slide left to regenerate | Added |
-| Ask (AI) | Text and instruction sent as separate fields; a selection is the text to edit and the rest is the instruction | Improved |
-| Ask (AI) | One Undo key takes back an Ask edit, an autocorrection or a dictation, at the strip’s left | Improved |
-| Ask (AI) | Fixed a stuck state after cancel, the regenerate threshold, a stale picture callback, clipped long results and a release-only R8 crash | Fixed |
-| Ask (AI) | Ask folded into the Hex key (slide up), with the mark animating in place while it works | Improved |
-| Live dictation | Streaming transcript inside the composing region, cut-point insertion and seam trimming | Added |
-| Live dictation | Streaming-cursor setting, and cached text restored when the keyboard returns | Added |
-| Live dictation | A foreground service keeps the microphone alive; fixed session IDs, aborted sessions and begin failures | Fixed |
-| Strip & tools | Individual strip tools (emoji, paste, clipboard, undo) and an optional Hex menu key | Added |
-| Strip & tools | A persistent Undo key that survives suggestions, instead of a tool hidden with them | Improved |
-| Settings | Appearance section, key-colour picker, and reorganized dictation, sound and suggestion-strip settings | Added |
-| Settings | Style descriptions, clearer cleanup notes, and a floating test keyboard | Added |
-| Look & feel | Rounded recording well, emoji panel at keyboard height, and the progress ring beside cancel | Improved |
-| Speech models | A model picker with download progress, cancel and delete | Added |
-| Speech models | Whisper base as the default, and a working setup download button | Improved |
-| Speech models | Latency settings, live performance stats and an accuracy legend | Added |
-| Identity | Renamed to Plume (`com.prxshetty.plume`), with a new mark and app label | Added |
-| Build | CI tests and publishes a release on every push, with refreshed GitHub Actions | Improved |
+| Area | Change |
+| --- | --- |
+| Ask (AI) | Optional replies from any OpenAI-compatible endpoint, slid up from the Hex key, with screen context (Off, Text or Picture), reply options or one answer |
+| Ask (AI) | Tap a result to replace or insert, slide left to regenerate, and one Undo key for Ask, autocorrections and dictation |
+| Ask (AI) | Text and instruction sent apart, with fixes for cancel, regenerate, stale callbacks, clipped results and a release-only crash |
+| Live dictation | Streaming transcript in the composing region, a streaming cursor, and cached text on return |
+| Strip & tools | Individual strip tools, an optional menu key, and a persistent Undo key |
+| Settings | Appearance, key colours, style descriptions, a floating test keyboard, and reorganized dictation, sound and suggestion settings |
+| Speech models | A model picker with downloads, latency settings, live stats and an accuracy legend; Whisper base by default |
+| Look & feel | Rounded recording well, emoji panel at keyboard height, and the progress ring beside cancel |
+| Identity & build | Renamed to Plume (`com.prxshetty.plume`) with a new mark; CI builds a release on every push |
 
 ## Build locally
 
