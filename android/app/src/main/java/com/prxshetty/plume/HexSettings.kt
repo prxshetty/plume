@@ -894,7 +894,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     Page.Height -> Card {
                         KeyboardHeight.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == height) "✓" else "", action = { typing.height = it; open(Page.Appearance) })
+                            Entry(stringResource(it.label), value = if (it == height) "✓" else "", action = { typing.height = it })
                         }
                     }
                     Page.KeyColors -> Card {
@@ -902,7 +902,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "",
                                 // A custom fill is a child of the theme: choosing a theme clears it so the theme works.
-                                action = { typing.keyStyle = keyStyle.copy(keyFill = null); typing.keyColor = it; open(Page.Appearance) },
+                                action = { typing.keyStyle = keyStyle.copy(keyFill = null); typing.keyColor = it },
                                 leading = {
                                     Box(Modifier.size(18.dp).clip(CircleShape)
                                         .background(if (it.keys == null) colorResource(R.color.key) else Color(it.keys.keyFill)))
@@ -940,7 +940,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 action = {
                                     // No face to fill: drop the custom fill so a later shape doesn't resurrect it.
                                     typing.keyStyle = keyStyle.copy(shape = it, keyFill = if (it == KeyShape.Flat) null else keyStyle.keyFill)
-                                    open(Page.Appearance)
                                 })
                         }
                         if (keyStyle.shape == KeyShape.Custom) {
@@ -966,7 +965,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         HoldDelay.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), stringResource(R.string.hold_delay_millis, it.millis),
-                                value = if (it == holdDelay) "✓" else "", action = { typing.holdDelay = it; open(Page.Tools) })
+                                value = if (it == holdDelay) "✓" else "", action = { typing.holdDelay = it })
                         }
                     }
                     Page.Sounds -> SoundSetPage(soundSet) { speech.soundSet = it }
@@ -974,7 +973,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Style.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), stringResource(it.detail),
-                                value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
+                                value = if (it == style) "✓" else "", action = { speech.style = it })
                         }
                     }
                     Page.SpeechModel -> {
@@ -1088,7 +1087,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (label != null) null else if (layout) stringResource(R.string.settings_layout_automatic_detail)
                                 else if (automaticChoices.size > 1) languageList
                                 else languageList + " · " + stringResource(R.string.dictation_language_automatic_detail),
-                                if (chosen) "✓" else "", { pick(); open(page.parent) })
+                                if (chosen) "✓" else "", pick)
                         }
                     }
                     Page.Policy, Page.Licences, Page.Licence -> {
