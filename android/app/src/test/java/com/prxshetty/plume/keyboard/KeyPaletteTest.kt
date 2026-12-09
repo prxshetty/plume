@@ -1,5 +1,6 @@
 package com.prxshetty.plume.keyboard
 
+import com.prxshetty.plume.panelBrush
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -20,6 +21,12 @@ class KeyPaletteTest {
         choice = 0xFFFCE7F0.toInt(), choiceInk = 0xFF4A1225.toInt(), ink = 0xFF4A1225.toInt(),
         quiet = 0xFF525763.toInt(), panel = 0xFFF9DEE6.toInt(), panelEnd = 0xFFFDEEF2.toInt(),
         keyEdge = 0xFFE8B7C8.toInt())
+
+    @Test fun `a solid panel brush needs two stops and must not crash`() {
+        // Regression: the gallery passed a one-colour list to verticalGradient, which requires at least two.
+        panelBrush(0xFF112233.toInt(), null)
+        panelBrush(0xFF112233.toInt(), 0xFF445566.toInt())
+    }
 
     @Test fun `automatic with no overrides keeps its designed ink pairs`() {
         val resolved = KeyPalette.resolve(KeyStyle(), darkAuto)

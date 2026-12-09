@@ -1162,6 +1162,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
 private fun KeyStyle.clearColours() = copy(key = null, text = null, panel = null, panelEnd = null,
     noGradient = false, popup = null, autoText = true, panelImage = false)
 
+/** A panel brush: a vertical gradient needs at least two colours, so a solid panel repeats its colour. */
+internal fun panelBrush(start: Int, end: Int?): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.Brush.verticalGradient(
+        if (end == null) listOf(Color(start), Color(start)) else listOf(Color(start), Color(end)))
+
 /** A gallery card drawn from the theme's own palette: panel (gradient when it has one), two key rows and the
  * accent enter pill, so the preview cannot drift from the keyboard it applies. */
 @Composable private fun ThemeCard(theme: KeyColor, selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
@@ -1171,9 +1176,7 @@ private fun KeyStyle.clearColours() = copy(key = null, text = null, panel = null
     val edge = paints.keyEdge
     Column(modifier.clickable(role = Role.Button, onClick = onPick)) {
         Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp))
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                if (paints.panelEnd == null) listOf(Color(paints.panel))
-                else listOf(Color(paints.panel), Color(paints.panelEnd!!))))
+            .background(panelBrush(paints.panel, paints.panelEnd))
             .border(if (selected) 2.dp else 1.dp, colorResource(if (selected) R.color.ink else R.color.rule),
                 RoundedCornerShape(14.dp))
             .padding(10.dp)) {
