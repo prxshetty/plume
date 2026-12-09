@@ -914,13 +914,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
                         Rule()
                         // One unified grid: the photo theme first, then every palette. Picking a theme clears
-                        // every override and stays on this page; the photo card loads the picker until a photo
-                        // exists, after which tapping it simply applies it again.
+                        // every override and stays on this page. The photo card always opens the picker so the
+                        // picture can be replaced; an existing photo is applied at once, so cancelling keeps it.
                         fun pick(theme: KeyColor) { typing.keyStyle = keyStyle.clearColours(); typing.keyColor = theme }
                         fun pickPhoto() {
                             if (PanelPhoto.file(context).exists())
                                 typing.keyStyle = typing.keyStyle.copy(panelImage = true)
-                            else photoPicker.launch(
+                            photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                         val cards = listOf<KeyColor?>(null) + KeyColor.entries
@@ -958,11 +958,15 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Label(stringResource(R.string.appearance_background), muted = true, size = 13,
                             mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
                         if (keyStyle.panelImage) {
-                            Entry(stringResource(R.string.appearance_photo_remove),
+                            Entry(stringResource(R.string.appearance_photo_change),
                                 stringResource(R.string.appearance_photo_detail), action = {
-                                    PanelPhoto.delete(context)
-                                    typing.keyStyle = keyStyle.copy(panelImage = false)
+                                    photoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 })
+                            Entry(stringResource(R.string.appearance_photo_remove), action = {
+                                PanelPhoto.delete(context)
+                                typing.keyStyle = keyStyle.copy(panelImage = false)
+                            })
                         } else {
                             ColourSwatches(keyStyle.panel) { typing.keyStyle = keyStyle.copy(panel = it) }
                             Toggle(stringResource(R.string.appearance_gradient), stringResource(R.string.appearance_gradient_detail),
@@ -1154,11 +1158,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     }
 }
 
-/** The photo theme card: a thumbnail once a photo exists, a + until then. Tapping loads the picker or
- * reapplies the photo; other theme cards clear it like any override. */
+/** The photo theme card: a thumbnail once a photo exists, a + until then. Tapping applies the saved photo
+ * and opens the picker to replace it; other theme cards clear it like any override. */
 @Composable private fun PhotoCard(selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
     val context = LocalContext.current
-    val modified = remember { PanelPhoto.file(context).let { if (it.exists()) it.lastModified() else -1L } }
+    // Statted on every recomposition (one syscall) so a replaced photo refreshes the thumbnail at once.
+    val modified = PanelPhoto.file(context).let { if (it.exists()) it.lastModified() else -1L }
     val thumb = remember(modified) {
         if (modified > 0) BitmapFactory.decodeFile(PanelPhoto.file(context).path)
             ?.let { android.graphics.Bitmap.createScaledBitmap(it, 160, 120, true) } else null
