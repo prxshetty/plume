@@ -23,6 +23,8 @@ Setup's speech model row says the download's size (60 MB, the only one Hex needs
 
 ## Ask (optional)
 
+![Ask result in Google Keep](docs/ask-result.png)
+
 **Settings › Ask** is off until you enter an OpenAI-compatible endpoint and a model. The Hex key is the action: slide up on it to send the text in the app's field, with no preview and no second button. The Hex menu's **Ask** entry is settings for the next tap — the input context and the empty-field switch — not a way to launch Ask.
 
 One request, with no `n`, asks the model for **three distinct message options separated by a line of `---`** when the person wants something to send, or **one answer** when they asked a question or wanted an explanation. The reply view follows the answer: three parts become tappable candidates that replace the typed text; one part becomes an answer with **Insert**, **Copy** and **Dismiss**, because replacing a question with its own explanation is rarely useful. A model that ignores the format gives one item, which is shown as an answer. Cancel and errors leave your text untouched, and if the field changed while the request ran, nothing is replaced.

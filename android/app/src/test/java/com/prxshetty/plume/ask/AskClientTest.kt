@@ -29,6 +29,20 @@ class AskClientTest {
         assertEquals(listOf("Because it was late."), parseAskReply("Because it was late."))
     }
 
+    @Test fun aSeparatorWithBlankLinesSplits() {
+        assertEquals(listOf("Yes", "No", "Maybe"), parseAskReply("Yes\n\n---\n\nNo\n\n---\n\nMaybe"))
+    }
+
+    @Test fun starsAndUnderscoresSplitToo() {
+        assertEquals(listOf("Yes", "No"), parseAskReply("Yes\n***\nNo"))
+        assertEquals(listOf("Yes", "No"), parseAskReply("Yes ___ No"))
+    }
+
+    @Test fun numberedOptionsLoseTheirLabels() {
+        assertEquals(listOf("Yes", "No"), parseAskReply("1. Yes\n---\n2) No"))
+        assertEquals(listOf("Yes", "No"), parseAskReply("Option 1: Yes\n---\nOption 2: No"))
+    }
+
     @Test fun blankPartsAreDropped() {
         assertEquals(listOf("Yes"), parseAskReply("  Yes \n---\n   "))
     }

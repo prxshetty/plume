@@ -18,10 +18,14 @@ internal sealed interface AskOutcome {
 
 /** One request asks for three reply options separated by a delimiter when the person wants a message to send,
  * or one answer when they asked a question. A model that ignores the format still gives one usable item. */
-internal fun parseAskReply(text: String): List<String> = text
-    .split(Regex("(?m)^\\s*-{3,}\\s*$"))
-    .map { it.trim() }
-    .filter { it.isNotEmpty() }
+internal fun parseAskReply(text: String): List<String> {
+    // Models write the separator as dashes, stars or underscores, on its own line or between paragraphs.
+    val separator = Regex("(?m)^\\s*[-*_]{3,}\\s*$")
+    val inline = Regex("\\s+[-*_]{3,}\\s+")
+    val label = Regex("^(?:Option\\s*\\d+\\s*[:.)-]\\s*|\\d+\\s*[:.)]\\s*)", RegexOption.IGNORE_CASE)
+    val parts = if (separator.containsMatchIn(text)) text.split(separator) else text.split(inline)
+    return parts.map { it.trim().replace(label, "") }.filter { it.isNotEmpty() }
+}
 
 /** One OpenAI-compatible chat completion, off the main thread, cancellable, and never logged. The person can
  * have at most one in flight. No `n`: many compatible endpoints reject it above one. */
