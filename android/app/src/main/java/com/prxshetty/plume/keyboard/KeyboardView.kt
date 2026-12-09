@@ -1,9 +1,16 @@
 package com.prxshetty.plume.keyboard
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -47,14 +54,39 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
             }
             insets
         }
-        // A gradient belongs to the panel, not to each key: one drawable, and the keys stay legible over it.
-        background = if (paints.panelEnd == null) ColorDrawable(paints.panel)
-        else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(paints.panel, paints.panelEnd!!))
+        // The panel owns the background (solid, gradient or photo): one drawable, and keys stay opaque over it.
+        background = panelBackground(context, paints)
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }
         addView(menu, LayoutParams(-1, keys.menuHeight))
         status(SpeechPhase.Idle, context.getString(R.string.keyboard_hint_hold))
+    }
+
+    private companion object {
+        private var cachedPhoto: Bitmap? = null
+        private var cachedModified = -1L
+
+        /** The panel behind the keys: the saved photo under a luminance scrim when one is set, else the
+         * palette's solid or gradient panel. The photo is decoded once per file version, not per keyboard. */
+        fun panelBackground(context: Context, paints: KeyPaints): Drawable {
+            if (paints.panelImage) {
+                val file = PanelPhoto.file(context)
+                val modified = if (file.exists()) file.lastModified() else -1L
+                val bmp = cachedPhoto?.takeIf { cachedModified == modified && modified >= 0 }
+                    ?: BitmapFactory.decodeFile(file.path)?.also { cachedPhoto = it; cachedModified = modified }
+                if (bmp != null) {
+                    val photo = BitmapDrawable(context.resources, bmp).apply { gravity = Gravity.FILL }
+                    val alpha = (paints.style.panelScrim.coerceIn(0f, 0.75f) * 255).toInt()
+                    val scrim = Color.argb(alpha, Color.red(paints.panel), Color.green(paints.panel),
+                        Color.blue(paints.panel))
+                    return LayerDrawable(arrayOf(photo, ColorDrawable(scrim)))
+                }
+            }
+            return if (paints.panelEnd == null) ColorDrawable(paints.panel)
+            else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(paints.panel, paints.panelEnd!!))
+        }
     }
 
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */

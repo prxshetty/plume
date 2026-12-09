@@ -90,6 +90,20 @@ class KeyPaletteTest {
             KeyPalette.resolve(KeyStyle(panelEnd = 0xFF111111.toInt()), lightTheme).panelEnd)
     }
 
+    @Test fun `a photo background floors face opacity so labels stay readable`() {
+        val translucent = KeyStyle(key = 0x80294875.toInt(), panelImage = true)
+        val resolved = KeyPalette.resolve(translucent, lightTheme)
+        assertTrue((resolved.key ushr 24) and 0xFF >= 204)
+        assertTrue((resolved.popup ushr 24) and 0xFF >= 204)
+    }
+
+    @Test fun `photo scrim grows with photo brightness and stays in range`() {
+        assertEquals(0.60f, PanelPhoto.scrim(0f), 0.001f)
+        assertEquals(0.35f, PanelPhoto.scrim(1f), 0.001f)
+        assertTrue(PanelPhoto.scrim(0.5f) in 0.35f..0.60f)
+        assertTrue(PanelPhoto.scrim(0.25f) > PanelPhoto.scrim(0.75f))
+    }
+
     @Test fun `dynamic tones map to a readable palette in both modes`() {
         fun grey(dark: Boolean, slot: DynamicTone): Int {
             fun rgb(v: Int) = 0xFF000000.toInt() or (v shl 16) or (v shl 8) or v

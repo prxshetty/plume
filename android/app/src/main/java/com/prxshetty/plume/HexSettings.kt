@@ -10,7 +10,11 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
@@ -71,6 +75,7 @@ import com.prxshetty.plume.keyboard.KeyColor
 import com.prxshetty.plume.keyboard.KeyShape
 import com.prxshetty.plume.keyboard.label
 import com.prxshetty.plume.keyboard.KeyPaints
+import com.prxshetty.plume.keyboard.PanelPhoto
 import com.prxshetty.plume.keyboard.KeyStyle
 import com.prxshetty.plume.keyboard.ClipboardHistory
 import com.prxshetty.plume.keyboard.hexClip
@@ -176,6 +181,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
         val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
         stores.forEach { it.registerOnSharedPreferenceChangeListener(changed) }
         onDispose { stores.forEach { it.unregisterOnSharedPreferenceChangeListener(changed) } }
+    }
+    // Colours › Keyboard background › Photo: the system picker needs no storage permission; the copy is
+    // downscaled into private storage by PanelPhoto and the keyboard rebuilds through the prefs listener.
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val scrim = PanelPhoto.save(context, uri)
+        if (scrim != null) typing.keyStyle = typing.keyStyle.copy(panelImage = true, panelScrim = scrim)
+        else Toast.makeText(context, R.string.appearance_photo_failed, Toast.LENGTH_SHORT).show()
     }
     // Settings › Ask: the endpoint is the person's, so it is written as they type, not on a Save they may miss.
     val askPrefs = remember(context) { AskPreferences(context) }
@@ -942,15 +955,29 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         val paints = KeyPaints(LocalContext.current, keyColor, keyStyle)
                         Label(stringResource(R.string.appearance_background), muted = true, size = 13,
                             mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                        ColourSwatches(keyStyle.panel) { typing.keyStyle = keyStyle.copy(panel = it) }
-                        Toggle(stringResource(R.string.appearance_gradient), stringResource(R.string.appearance_gradient_detail),
-                            paints.panelEnd != null) { on ->
-                                typing.keyStyle = if (on)
-                                    keyStyle.copy(panelEnd = paints.panelEnd ?: KeyStyle.Swatches[3], noGradient = false)
-                                else keyStyle.copy(panelEnd = null, noGradient = true)
+                        if (keyStyle.panelImage) {
+                            Toggle(stringResource(R.string.appearance_photo), stringResource(R.string.appearance_photo_detail), true) {
+                                typing.keyStyle = keyStyle.copy(panelImage = false)
                             }
-                        if (paints.panelEnd != null)
-                            ColourSwatches(keyStyle.panelEnd ?: paints.panelEnd) { typing.keyStyle = keyStyle.copy(panelEnd = it, noGradient = false) }
+                            Entry(stringResource(R.string.appearance_photo_remove), action = {
+                                PanelPhoto.delete(context)
+                                typing.keyStyle = keyStyle.copy(panelImage = false)
+                            })
+                        } else {
+                            ColourSwatches(keyStyle.panel) { typing.keyStyle = keyStyle.copy(panel = it) }
+                            Toggle(stringResource(R.string.appearance_gradient), stringResource(R.string.appearance_gradient_detail),
+                                paints.panelEnd != null) { on ->
+                                    typing.keyStyle = if (on)
+                                        keyStyle.copy(panelEnd = paints.panelEnd ?: KeyStyle.Swatches[3], noGradient = false)
+                                    else keyStyle.copy(panelEnd = null, noGradient = true)
+                                }
+                            if (paints.panelEnd != null)
+                                ColourSwatches(keyStyle.panelEnd ?: paints.panelEnd) { typing.keyStyle = keyStyle.copy(panelEnd = it, noGradient = false) }
+                            Toggle(stringResource(R.string.appearance_photo), stringResource(R.string.appearance_photo_detail), false) { on ->
+                                if (on) photoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                        }
                         val background = if (keyStyle.shape == KeyShape.Flat) paints.panel else paints.key
                         val lowContrast = KeyStyle.contrast(background, paints.ink) < 4.5 ||
                             KeyStyle.contrast(paints.popup, paints.popupInk) < 4.5
