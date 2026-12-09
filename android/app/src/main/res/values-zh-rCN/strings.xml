@@ -258,12 +258,6 @@
     <string name="key_vibration_unsupported">这部手机无法调整振动强度，按键保持默认振动</string>
     <string name="key_vibration_percent">%1$d%%</string>
     <string name="key_color">颜色</string>
-    <string name="key_color_black">黑色</string>
-    <string name="key_color_white">白色</string>
-    <string name="key_color_navy">海军蓝</string>
-    <string name="key_color_forest">森林绿</string>
-    <string name="key_color_ember">余烬</string>
-    <string name="key_color_burgundy">勃艮第红</string>
     <string name="test_keyboard_on_home">在主页测试键盘</string>
     <string name="test_keyboard_on_home_detail">将“测试键盘”输入框从键盘页面移到主页</string>
     <!-- Plume 词汇文件与自定词汇的“词语替换”（docs/specs/hex-words.md）。 -->

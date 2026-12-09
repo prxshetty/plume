@@ -78,7 +78,7 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
         }
         for (line in rows.asReversed()) bar.addView(LinearLayout(context).apply {
             for (s in line) addView(TextView(context).apply {
-                text = s; gravity = Gravity.CENTER; setTextColor(paints.ink)
+                text = s; gravity = Gravity.CENTER; setTextColor(paints.popupInk)
                 useInter(500); textSize = if (hold) 21f else 27f; includeFontPadding = false
             }, LinearLayout.LayoutParams(cell, -1))
         }, LinearLayout.LayoutParams(-1, rowHeight))
@@ -103,7 +103,7 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
                 val label = cells.getChildAt(i) as TextView
                 val on = holding && r == row && i == index
                 label.background = if (on) face(paints.choice, 7) else null
-                label.setTextColor(if (on) paints.choiceInk else paints.ink)
+                label.setTextColor(if (on) paints.choiceInk else paints.popupInk)
             }
         }
     }

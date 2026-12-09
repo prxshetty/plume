@@ -263,12 +263,6 @@
     <string name="key_vibration_unsupported">Bu telefon titreşim gücünü değiştiremiyor, bu yüzden tuşlar varsayılan titreşimi korur</string>
     <string name="key_vibration_percent">%%%1$d</string>
     <string name="key_color">Renk</string>
-    <string name="key_color_black">Siyah</string>
-    <string name="key_color_white">Beyaz</string>
-    <string name="key_color_navy">Lacivert</string>
-    <string name="key_color_forest">Orman yeşili</string>
-    <string name="key_color_ember">Kor</string>
-    <string name="key_color_burgundy">Bordo</string>
     <string name="test_keyboard_on_home">Ana sayfada klavyeyi test et</string>
     <string name="test_keyboard_on_home_detail">Klavyeyi test etme alanını Klavye sayfası yerine Ana sayfaya koyar</string>
     <!-- Plume kelime dosyaları ve Özel kelime listesinin Kelime değiştirmeleri (docs/specs/hex-words.md). -->

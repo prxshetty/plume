@@ -894,21 +894,31 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                     Page.KeyColors -> Card {
+                        Label(stringResource(R.string.appearance_my_themes), muted = true, size = 13,
+                            mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                        // The theme is the base palette: picking one clears every override and stays on this page.
+                        fun pick(theme: KeyColor) { typing.keyStyle = keyStyle.clearColours(); typing.keyColor = theme }
+                        Label(stringResource(R.string.appearance_default_section), muted = true, size = 13,
+                            mod = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                        KeyColor.entries.take(4).chunked(2).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEach { ThemeCard(it, it == keyColor, Modifier.weight(1f)) { pick(it) } }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Label(stringResource(R.string.appearance_colours_section), muted = true, size = 13,
+                            mod = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                        KeyColor.entries.drop(4).chunked(2).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEach { ThemeCard(it, it == keyColor, Modifier.weight(1f)) { pick(it) } }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Rule()
                         Label(stringResource(R.string.appearance_colour_hierarchy), muted = true, size = 13, lines = 3,
                             mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                        Rule()
-                        Label(stringResource(R.string.appearance_theme), muted = true, size = 13,
-                            mod = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
-                        KeyColor.entries.forEachIndexed { i, it ->
-                            if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "",
-                                // The theme is the base palette: picking one clears every override.
-                                action = { typing.keyStyle = keyStyle.clearColours(); typing.keyColor = it },
-                                leading = {
-                                    Box(Modifier.size(18.dp).clip(CircleShape)
-                                        .background(if (it.keys == null) colorResource(R.color.key) else Color(it.keys.keyFill)))
-                                })
-                        }
                         Rule()
                         if (keyStyle.shape == KeyShape.Flat) {
                             Label(stringResource(R.string.appearance_flat_no_fill), size = 13, muted = true, lines = 2,
@@ -929,19 +939,21 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
                         ColourSwatches(keyStyle.popup) { typing.keyStyle = keyStyle.copy(popup = it) }
                         Rule()
+                        val paints = KeyPaints(LocalContext.current, keyColor, keyStyle)
                         Label(stringResource(R.string.appearance_background), muted = true, size = 13,
                             mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
                         ColourSwatches(keyStyle.panel) { typing.keyStyle = keyStyle.copy(panel = it) }
                         Toggle(stringResource(R.string.appearance_gradient), stringResource(R.string.appearance_gradient_detail),
-                            keyStyle.panelEnd != null) { on ->
-                                typing.keyStyle = keyStyle.copy(panelEnd = if (on) KeyStyle.Swatches[3] else null)
+                            paints.panelEnd != null) { on ->
+                                typing.keyStyle = if (on)
+                                    keyStyle.copy(panelEnd = paints.panelEnd ?: KeyStyle.Swatches[3], noGradient = false)
+                                else keyStyle.copy(panelEnd = null, noGradient = true)
                             }
-                        if (keyStyle.panelEnd != null)
-                            ColourSwatches(keyStyle.panelEnd) { typing.keyStyle = keyStyle.copy(panelEnd = it) }
-                        val paints = KeyPaints(LocalContext.current, keyColor, keyStyle)
+                        if (paints.panelEnd != null)
+                            ColourSwatches(keyStyle.panelEnd ?: paints.panelEnd) { typing.keyStyle = keyStyle.copy(panelEnd = it, noGradient = false) }
                         val background = if (keyStyle.shape == KeyShape.Flat) paints.panel else paints.key
                         val lowContrast = KeyStyle.contrast(background, paints.ink) < 4.5 ||
-                            KeyStyle.contrast(paints.popup, paints.ink) < 4.5
+                            KeyStyle.contrast(paints.popup, paints.popupInk) < 4.5
                         if (lowContrast)
                             Label(stringResource(R.string.appearance_contrast_warning), size = 13, muted = true, lines = 3,
                                 mod = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), textAlign = TextAlign.Start)
@@ -1120,7 +1132,48 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
 }
 
 /** A theme is the base palette: picking one drops every override, keeping the shape. */
-private fun KeyStyle.clearColours() = copy(key = null, text = null, panel = null, panelEnd = null, popup = null)
+private fun KeyStyle.clearColours() = copy(key = null, text = null, panel = null, panelEnd = null,
+    noGradient = false, popup = null, autoText = true, panelImage = false)
+
+/** A gallery card drawn from the theme's own palette: panel (gradient when it has one), two key rows and the
+ * accent enter pill, so the preview cannot drift from the keyboard it applies. */
+@Composable private fun ThemeCard(theme: KeyColor, selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
+    val context = LocalContext.current
+    val night = LocalConfiguration.current.uiMode
+    val paints = remember(theme, night) { KeyPaints(context, theme, KeyStyle.Default) }
+    val edge = paints.keyEdge
+    Column(modifier.clickable(role = Role.Button, onClick = onPick)) {
+        Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                if (paints.panelEnd == null) listOf(Color(paints.panel))
+                else listOf(Color(paints.panel), Color(paints.panelEnd!!))))
+            .border(if (selected) 2.dp else 1.dp, colorResource(if (selected) R.color.ink else R.color.rule),
+                RoundedCornerShape(14.dp))
+            .padding(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    repeat(3) {
+                        Box(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(4.dp))
+                            .background(Color(paints.key))
+                            .then(if (edge != null) Modifier.border(1.dp, Color(edge), RoundedCornerShape(4.dp)) else Modifier))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.weight(2f).height(12.dp).clip(RoundedCornerShape(4.dp))
+                        .background(Color(paints.modifier)))
+                    Box(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(4.dp))
+                        .background(Color(paints.actionPressed)))
+                }
+            }
+            if (selected) Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
+                .background(colorResource(R.color.ink)), contentAlignment = Alignment.Center) {
+                Label("✓", size = 12, inverted = true, textAlign = TextAlign.Center)
+            }
+        }
+        Label(stringResource(theme.label), size = 13,
+            mod = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+    }
+}
 
 /** One row of colour circles: null is "from theme". Saved when picked; the keyboard rebuilds through the
  * SharedPreferences listener. */

@@ -17,7 +17,7 @@ internal val KeyShape.label get() = when (this) {
 
 /** One versioned appearance descriptor in "typing" prefs: the shape plus every colour override. The chosen
  * [KeyColor] theme stays a separate preference and is the base palette; null here means "use the theme/derived
- * colour". Defaults are the keyboard as it was, so an existing install sees no change. */
+ * colour". Clean break at v4: older values are ignored and the keyboard returns to its defaults. */
 internal data class KeyStyle(
     val version: Int = VERSION,
     val shape: KeyShape = KeyShape.Rounded,
@@ -28,10 +28,15 @@ internal data class KeyStyle(
     val text: Int? = null,
     val panel: Int? = null,
     val panelEnd: Int? = null,
+    /** The user turned the panel gradient off, so a theme's gradient end does not apply. */
+    val noGradient: Boolean = false,
     /** On-tap pop-up bubble; its rim and selected option derive from it. */
     val popup: Int? = null,
-    /** With no explicit [text], choose black or white for contrast; off keeps the theme's ink. */
+    /** With no explicit [text], choose black or white for contrast on overridden surfaces; off keeps theme inks. */
     val autoText: Boolean = true,
+    /** A photo behind the panel (files/appearance/panel.jpg); [panelScrim] is its darkening overlay alpha. */
+    val panelImage: Boolean = false,
+    val panelScrim: Float = 0.45f,
 ) {
     /** The keycap radius for this size, in pixels. A pill is half the shorter side; Flat has no face to round. */
     fun radius(width: Int, height: Int, density: Float): Float = when (shape) {
@@ -50,13 +55,16 @@ internal data class KeyStyle(
         put("text", text?.let { hex(it) })
         put("panel", panel?.let { hex(it) })
         put("panelEnd", panelEnd?.let { hex(it) })
+        put("noGradient", noGradient)
         put("popup", popup?.let { hex(it) })
         put("autoText", autoText)
+        put("panelImage", panelImage)
+        put("panelScrim", panelScrim.toDouble())
     }.toString()
 
     companion object {
-        /** 1 had borders, 2 had "keyFill" and "autoContrast"; both map onto the wider palette. */
-        const val VERSION = 3
+        /** Clean break: earlier versions are ignored rather than migrated. */
+        const val VERSION = 4
         val Default = KeyStyle()
 
         /** A few colours for the custom overrides, beside "from theme". Opaque ARGB values. */
@@ -67,17 +75,20 @@ internal data class KeyStyle(
             if (value.isNullOrEmpty()) return Default
             return try {
                 val json = JSONObject(value)
-                val stored = json.optInt("v", -1)
-                if (stored !in 1..VERSION) return Default
+                if (json.optInt("v", -1) != VERSION) return Default
                 Default.copy(
                     shape = runCatching { KeyShape.valueOf(json.getString("shape")) }.getOrDefault(Default.shape),
                     radiusDp = json.optDouble("radius", Default.radiusDp.toDouble()).toFloat().coerceIn(0f, 32f),
-                    key = json.stringColour("key") ?: json.stringColour("keyFill"),
+                    key = json.stringColour("key"),
                     text = json.stringColour("text"),
                     panel = json.stringColour("panel"),
                     panelEnd = json.stringColour("panelEnd"),
+                    noGradient = json.optBoolean("noGradient", false),
                     popup = json.stringColour("popup"),
-                    autoText = json.optBoolean("autoText", json.optBoolean("autoContrast", Default.autoText)),
+                    autoText = json.optBoolean("autoText", Default.autoText),
+                    panelImage = json.optBoolean("panelImage", false),
+                    panelScrim = json.optDouble("panelScrim", Default.panelScrim.toDouble()).toFloat()
+                        .coerceIn(0f, 0.75f),
                     version = VERSION)
             } catch (_: Throwable) { Default }
         }
