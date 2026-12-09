@@ -910,6 +910,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                     Page.KeyColors -> Card {
+                        Label(stringResource(R.string.appearance_colour_hierarchy), muted = true, size = 13, lines = 3,
+                            mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
+                        Rule()
                         // One unified grid: the photo theme first, then every palette. Picking a theme clears
                         // every override and stays on this page; the photo card loads the picker until a photo
                         // exists, after which tapping it simply applies it again.
@@ -931,9 +934,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
-                        Rule()
-                        Label(stringResource(R.string.appearance_colour_hierarchy), muted = true, size = 13, lines = 3,
-                            mod = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), textAlign = TextAlign.Start)
                         Rule()
                         if (keyStyle.shape == KeyShape.Flat) {
                             Label(stringResource(R.string.appearance_flat_no_fill), size = 13, muted = true, lines = 2,

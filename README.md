@@ -4,23 +4,22 @@
 [![App ID](https://img.shields.io/badge/app%20id-com.prxshetty.plume-3DDC84)](#)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Plume is my personal fork of the open-source **Hex** Android dictation keyboard ([anomalyco/hex](https://github.com/anomalyco/hex)). It keeps Hex’s on-device speech, offline models and no-telemetry privacy, and adds the things I reach for: an optional AI assistant, live dictation, a leaner strip and a few fixes. It installs beside the official Hex app, on Android 12 or later (ARM64).
+Plume is my personal fork of the open-source **Hex** Android dictation keyboard ([anomalyco/hex](https://github.com/anomalyco/hex)). It keeps Hex’s on-device speech, offline models and no-telemetry privacy, and installs beside the official Hex app on Android 12 or later (ARM64).
 
-## What Plume adds
+## Highlights
 
-What is different from the base Hex Android app, briefly:
+- **Dictation keeps going in the background.** A microphone foreground service keeps recording and transcribing after the keyboard hides or you switch apps. While you’re away the transcript is buffered, then inserted only in the original app — its field, or the next one there if it’s gone — never in whatever app is in front. While the keyboard is up, the transcript streams live into the composing region, streaming cursor included.
+- **Ask, an optional AI assistant.** Slide up on the Hex key to send the field’s text to any OpenAI-compatible endpoint, with screen context Off, Text or Picture. You get three reply options or one answer: tap to replace or insert, slide left to regenerate.
+
+## What else Plume adds
 
 | Area | Change |
 | --- | --- |
-| Ask (AI) | Optional replies from any OpenAI-compatible endpoint, slid up from the Hex key, with screen context (Off, Text or Picture), reply options or one answer |
-| Ask (AI) | Tap a result to replace or insert, slide left to regenerate, and one Undo key for Ask, autocorrections and dictation |
-| Ask (AI) | Text and instruction sent apart, with fixes for cancel, regenerate, stale callbacks, clipped results and a release-only crash |
-| Live dictation | Streaming transcript in the composing region, a streaming cursor, and cached text on return |
-| Strip & tools | Individual strip tools, an optional menu key, and a persistent Undo key |
-| Settings | Appearance, key colours, style descriptions, a floating test keyboard, and reorganized dictation, sound and suggestion settings |
-| Speech models | A model picker with downloads, latency settings, live stats and an accuracy legend; Whisper base by default |
-| Look & feel | Rounded recording well, emoji panel at keyboard height, and the progress ring beside cancel |
-| Identity & build | Renamed to Plume (`com.prxshetty.plume`) with a new mark; CI builds a release on every push |
+| Speech models | A picker with downloads, latency settings, live stats and an accuracy legend; Whisper base by default |
+| Strip & settings | Individual strip tools, an optional menu key, and one persistent Undo for Ask, autocorrections and dictation; full-surface themes (System Auto, Dynamic Colour from your wallpaper, curated light/dark/gradient palettes and photo backgrounds) with custom key, text, popup and background colours, style descriptions, a floating test keyboard, and reorganized dictation, sound and suggestion settings |
+| Look & build | Rounded recording well, emoji panel at keyboard height, progress ring beside cancel; renamed to Plume (`com.prxshetty.plume`) with a new mark, and CI builds a release on every push |
+
+Full behaviour and privacy notes are in [android/README.md](android/README.md).
 
 ## Build locally
 
