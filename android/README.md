@@ -23,7 +23,7 @@ Setup's speech model row says the download's size (60 MB, the only one Hex needs
 
 ## Ask (optional)
 
-![Ask result in Google Keep](docs/ask-result.png)
+![Asking from the Hex key in Google Keep](docs/ask-demo.gif)
 
 **Settings › Ask** is off until you enter an OpenAI-compatible endpoint and a model. The Hex key is the action: slide up on it to send the text in the app's field, with no preview and no second button. The Hex menu's **Ask** entry is settings for the next tap — the input context and the empty-field switch — not a way to launch Ask.
 
