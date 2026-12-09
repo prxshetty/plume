@@ -263,6 +263,8 @@
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
+    <string name="stop_on_external_clear">Stop when the app clears the field</string>
+    <string name="stop_on_external_clear_detail">If an app sends or clears the field while Plume is listening, end the dictation and drop the words it has not written yet. Off by default.</string>
     <string name="listen_for_language">Automatic listens for the language</string>
     <string name="listen_for_language_detail">Dictates in the language you speak, out of your keyboard’s and phone’s languages.</string>
     <!-- Labs › Dictation › Learn from my fixes: word pairs, counts and when each fix was last made, never

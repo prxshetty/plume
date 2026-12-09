@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.UserDictionary
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -138,7 +139,19 @@ class HexKeyboard : InputMethodService() {
     private var hidden = false
     private var hiddenSnapshot = ""
     private var liveSpan: LiveSpan? = null
+    /** A suspected external clear freezes live writes so a new partial cannot type itself back into the cleared field. */
+    private var frozen = false
+    /** When we last ended the composing region ourselves, so its selection callback isn't read as an app clear. */
+    private var ownCompositionEndAt = 0L
     private val liveTarget by lazy { InputConnectionTarget(this) }
+    /** Labs › Stop when the app clears the field; nothing is watched while the lab is off. */
+    private val clearWatch by lazy { ExternalClear(
+        probe = ::fieldEmpty,
+        freeze = { frozen = true; Log.d("HexSpeech", "external clear suspected: live writes frozen") },
+        resume = ::resumeFrozen,
+        cleared = ::onExternalClear,
+        schedule = { runnable, ms -> main.removeCallbacks(runnable); main.postDelayed(runnable, ms) },
+        unschedule = { main.removeCallbacks(it) }) }
     /** The IME is not a LifecycleOwner: its own scope collects live snapshots while the service is alive. */
     private val liveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val preferences by lazy { SpeechPreferences(this) }
@@ -343,7 +356,7 @@ class HexKeyboard : InputMethodService() {
         if (barKind(subtype) == bar?.collapsed) return
         if (view == null && bar == null) return // Nothing shown yet: onCreateInputView picks the mode.
         // Neither mode inherits a dictation started in the other, except the keys and their collapsed bar.
-        if (!keepDictation) capture.cancel() else { view?.cancelGestures(); view?.reset() }
+        if (!keepDictation) { clearWatch.cancel(); capture.cancel() } else { view?.cancelGestures(); view?.reset() }
         setInputView(inputView())
         if (!isInputViewShown) return
         val voice = bar
@@ -455,6 +468,8 @@ class HexKeyboard : InputMethodService() {
                                    candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         engine.updateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        // Losing the composing region is cheap to notice; the watcher samples the field only after the debounce.
+        if (candidatesStart == -1 && mayWatchExternalClear()) clearWatch.suspect()
     }
 
     // Android 11's inline autofill suggestions (Labs › Keyboard › Password manager suggestions): the
@@ -655,6 +670,7 @@ class HexKeyboard : InputMethodService() {
     }
 
     internal fun nextIme() {
+        clearWatch.cancel()
         capture.cancel()
         if (!switchToNextInputMethod(false)) getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
@@ -708,6 +724,7 @@ class HexKeyboard : InputMethodService() {
     /** A new dictation starts with no span and no buffered hide state; a stale "hidden" flag would silently drop
      * every snapshot of the new dictation. */
     private fun resetLiveState() {
+        clearWatch.cancel()
         liveSpan = null
         hidden = false
         hiddenSnapshot = ""
@@ -723,7 +740,10 @@ class HexKeyboard : InputMethodService() {
     internal fun finishSpeech() {
         if (capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening) capture.finish()
     }
-    internal fun cancelSpeech() = capture.cancelLatest()
+    internal fun cancelSpeech() {
+        clearWatch.cancel()
+        capture.cancelLatest()
+    }
 
     /** The bar records as it appears, with [beginSpeech]'s guards: a field or microphone that can't dictate
      * says why in the bar, which keeps its ✕ to go back. */
@@ -820,7 +840,7 @@ class HexKeyboard : InputMethodService() {
      * app instead of typing them into whichever app comes to the front. */
     private fun cacheLiveOnHide() {
         val span = liveSpan ?: return
-        if (currentInputConnection != null) LiveText.remove(liveTarget)
+        if (currentInputConnection != null) ownComposition { LiveText.remove(liveTarget) }
         hidden = true
         hiddenSnapshot = ""
         Log.d("HexSpeech", "hidden with live span: ${span.text.length} chars in field")
@@ -850,7 +870,7 @@ class HexKeyboard : InputMethodService() {
         if (span == null) return
         // Everything the model has said so far is now ordinary text in the field (or cached for a hide).
         val published = LiveTranscript.text.value.ifEmpty { span.published + span.text }
-        LiveText.remove(liveTarget)
+        ownComposition { LiveText.remove(liveTarget) }
         capture.cut(published)
         liveSpan = LiveSpan(span.job, span.app, "", published)
         Log.d("HexSpeech", "live cut: published=${published.length} chars")
@@ -862,7 +882,7 @@ class HexKeyboard : InputMethodService() {
     internal fun beforeEditorCommit() {
         val span = liveSpan ?: return
         if (span.text.isEmpty()) return
-        LiveText.remove(liveTarget) // finish composing; leave the text where it is
+        ownComposition { LiveText.remove(liveTarget) } // finish composing; leave the text where it is
         val published = LiveTranscript.text.value.ifEmpty { span.published + span.text }
         capture.cut(published)
         liveSpan = LiveSpan(span.job, span.app, "", published)
@@ -872,7 +892,7 @@ class HexKeyboard : InputMethodService() {
     /** Shows the latest streaming snapshot. The flow is process-wide: only this dictation's tagged snapshots count,
      * and empty ones (cleared at ✓ or after a failed feed) must never replace the text in the field. */
     private fun showLive(text: String, job: Long) {
-        if (job == 0L || text.isEmpty()) return
+        if (job == 0L || text.isEmpty() || frozen) return
         if (job != capture.liveJob()) {
             Log.d("HexSpeech", "keyboard live ignored: job=$job live=${capture.liveJob()} phase=${capture.phase}")
             return
@@ -897,7 +917,7 @@ class HexKeyboard : InputMethodService() {
             if (beforeText == null || !beforeText.endsWith(span.text)) {
                 // The cursor left the composing region: Android's setComposingText would still replace the old
                 // region at the end. Finish it here and start a fresh span at the cursor the person chose.
-                LiveText.remove(liveTarget)
+                ownComposition { LiveText.remove(liveTarget) }
                 val published = span.published + span.text
                 capture.cut(published)
                 span = LiveSpan(job, app, "", published)
@@ -915,6 +935,49 @@ class HexKeyboard : InputMethodService() {
         }
         Log.d("HexSpeech", "keyboard live composed: chars=${display.length}")
         liveSpan = LiveSpan(job, app, display, span.published)
+    }
+
+    /** Marks a composing-region write of ours: the selection callback it makes is ours, not an app clearing the field. */
+    private inline fun <T> ownComposition(action: () -> T): T {
+        ownCompositionEndAt = SystemClock.uptimeMillis()
+        clearWatch.own()
+        return action()
+    }
+
+    /** Tiny probe: a field with no character on either side of the cursor (and no selection) is empty. Null means
+     * the editor gave no answer, which is not enough to end a dictation. */
+    private fun fieldEmpty(): Boolean? {
+        val ic = currentInputConnection ?: return null
+        val before = ic.getTextBeforeCursor(1, 0) ?: return null
+        val after = ic.getTextAfterCursor(1, 0) ?: return null
+        return before.isEmpty() && after.isEmpty() && ic.getSelectedText(0).isNullOrEmpty()
+    }
+
+    /** A lost composing region while a live span is in the field is the cheap hint; sample only then. */
+    private fun mayWatchExternalClear(): Boolean {
+        if (!preferences.stopOnExternalClear || frozen) return false
+        if (SystemClock.uptimeMillis() - ownCompositionEndAt < OWN_COMPOSING_END_GRACE_MS) return false
+        val span = liveSpan ?: return false
+        if (span.text.isEmpty() || span.app != currentInputEditorInfo?.packageName) return false
+        return capture.phase == SpeechPhase.Listening && !hidden && bar == null && !engine.secure && currentInputConnection != null
+    }
+
+    private fun resumeFrozen() {
+        if (!frozen) return
+        frozen = false
+        if (capture.phase == SpeechPhase.Listening && liveSpan != null && !hidden && bar == null && !engine.secure &&
+            currentInputConnection != null)
+            showLive(LiveTranscript.text.value, LiveTranscript.job.value)
+    }
+
+    /** The app cleared the field: stop the recognizer and drop its tail. Nothing is typed into the field that took
+     * the message, and a queued decode is discarded before its callback can insert. */
+    private fun onExternalClear() {
+        frozen = false
+        if (capture.phase != SpeechPhase.Listening || liveSpan == null) return
+        Log.d("HexSpeech", "external clear: cancelling dictation, dropping its tail")
+        capture.cancelLatest()
+        resetLiveState()
     }
 
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden. A
@@ -935,8 +998,8 @@ class HexKeyboard : InputMethodService() {
             // Verify at ✓, not at Enter: apps often clear or send asynchronously after the editor action.
             // If our last segment is still in the field, replace just it; otherwise the final words go at the
             // current cursor (a cleared field after Enter is the new document).
-            if (LiveText.matches(liveTarget, span.text)) LiveText.clear(liveTarget)
-            else LiveText.remove(liveTarget)
+            if (LiveText.matches(liveTarget, span.text)) ownComposition { LiveText.clear(liveTarget) }
+            else ownComposition { LiveText.remove(liveTarget) }
         }
         liveSpan = null
         formatIntoField(text, heard, options)
@@ -951,8 +1014,10 @@ class HexKeyboard : InputMethodService() {
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
         val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature)
-        engine.insertDictation(signed ?: text, if (options.translate) "en" else options.spoken.code, signed != null,
-            heard, options.learnFixes && preferences.learnFixes && !options.translate)
+        ownComposition {
+            engine.insertDictation(signed ?: text, if (options.translate) "en" else options.spoken.code, signed != null,
+                heard, options.learnFixes && preferences.learnFixes && !options.translate)
+        }
         val after = liveTarget.before(CURSOR_WINDOW)?.length ?: before
         val cursor = cursorAfter(options.streamCursor, before, after)
         liveTarget.setSelection(cursor, cursor)
@@ -1009,6 +1074,7 @@ class HexKeyboard : InputMethodService() {
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
         Log.d("HexSpeech", "leaveEditor gone=$fieldGone phase=${capture.phase} liveJob=${capture.liveJob()} snapshotChars=${LiveTranscript.text.value.length}")
+        clearWatch.cancel()
         cacheLiveOnHide()
         bar?.removeCallbacks(pendingLeave)
         viewing = false; watchClipboard()
@@ -1072,6 +1138,8 @@ class HexKeyboard : InputMethodService() {
         const val CURSOR_WINDOW = 100_000
         /** A failed voice-only dictation's note stays this long before the keyboard comes back. */
         const val VOICE_NOTE_MS = 1_200L
+        /** A selection callback from one of our composing-region writes arrives within this long. */
+        const val OWN_COMPOSING_END_GRACE_MS = 250L
         /** How long a dictation whose field went away waits, in memory only, to be offered. */
         const val KEPT_MS = 120_000L
         /** Labs › Keyboard › Learn new words' line gives the strip back after this long. */

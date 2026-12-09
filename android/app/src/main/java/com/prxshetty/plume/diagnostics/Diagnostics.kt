@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import com.prxshetty.plume.BuildConfig
 import com.prxshetty.plume.MainActivity
 import com.prxshetty.plume.R
+import com.prxshetty.plume.keyboard.ExternalClearStats
 import com.prxshetty.plume.keyboard.StripNotice
 import com.prxshetty.plume.keyboard.Tap
 import com.prxshetty.plume.keyboard.TapCounts
@@ -604,6 +605,8 @@ internal fun report(facts: List<String>?, app: Diagnostics.Speed, keyboard: Diag
     append("Hex diagnostics\n")
     facts?.forEach { append(it).append('\n') }
     if (taps != null) append(taps).append('\n')
+    // Only after an observation: builds that never ran the lab read exactly as before.
+    if (ExternalClearStats.suspected > 0) append(ExternalClearStats.line()).append('\n')
     append('\n').append(lastDictationLines(last))
     for ((title, speed) in listOf("Speed test in the app" to app, "Speed test in the keyboard, open in another app" to keyboard)) {
         append('\n').append(title).append(": ")

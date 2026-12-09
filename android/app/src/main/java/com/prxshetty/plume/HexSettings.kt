@@ -212,6 +212,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val signature = remember(revision) { speech.signature }
     val currentModel = remember(revision) { speech.model }
     val streamKeepCursor = remember(revision) { speech.streamKeepCursor }
+    val stopOnExternalClear = remember(revision) { speech.stopOnExternalClear }
     val pendingModel = remember(revision) { speech.pendingModel }
     // CPU and RAM during a dictation, plus one summary line after its transcript.
     fun pssMb(): Long = (context.getSystemService(ActivityManager::class.java)
@@ -536,6 +537,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     }), size = 13, muted = true)
                                 }
                             }
+                            Rule()
+                            Toggle(stringResource(R.string.stop_on_external_clear),
+                                stringResource(R.string.stop_on_external_clear_detail),
+                                stopOnExternalClear, noteLines = Int.MAX_VALUE) { speech.stopOnExternalClear = it }
                             Rule()
                             Toggle(stringResource(R.string.listen_for_language), stringResource(R.string.listen_for_language_detail),
                                 listenForLanguage, noteLines = Int.MAX_VALUE) { speech.listenForLanguage = it }

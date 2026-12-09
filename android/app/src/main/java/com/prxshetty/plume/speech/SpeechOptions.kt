@@ -246,6 +246,11 @@ internal class SpeechPreferences(private val context: Context) {
         get() = prefs.getString("signatureText", Signature.DEFAULT_TEXT)
             ?.takeIf { Signature.textProblem(it) == null }?.trim() ?: Signature.DEFAULT_TEXT
         set(value) { prefs.edit().putString("signatureText", value).apply() }
+    // Labs › Stop when the app clears the field: a send or clear from the app ends the dictation and drops its tail.
+    // Off by default: an IME sees a lost composing region, which some apps also do on a field restart.
+    var stopOnExternalClear: Boolean
+        get() = prefs.getBoolean("stopOnExternalClear", false)
+        set(value) { prefs.edit().putBoolean("stopOnExternalClear", value).apply() }
     // Labs › Dictation sounds, off by default (DictationSounds); the set is kept while the lab is off.
     var dictationSounds: Boolean
         get() = prefs.getBoolean("dictationSounds", false)
