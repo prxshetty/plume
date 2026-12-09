@@ -59,53 +59,39 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
     private companion object { fun opaque(rgb: Int) = rgb or 0xFF000000.toInt() }
 }
 
-/** The palette, in one place:
- *
- * - [KeyColor] sets every colour: key face, modifier, pressed, popup, held-option, labels and action key.
- * - Appearance's [KeyStyle.keyFill] is a child of that theme. When set, it replaces the face and *every* colour
- *   derived from it (pressed, popup, its rim, the held option and the labels), so a custom fill never leaves
- *   pop-ups in the old theme's colours. The action key keeps the theme's action colour.
- * - Choosing a theme clears the custom fill, so the theme applies again in full. That reset happens in Settings.
- * - Shape "None" [KeyShape.Flat] draws no face at all: there is nothing to fill, so the custom fill is ignored
- *   here and in Settings, and the theme's palette is used for the pop-ups.
- */
+/** The palette in one place: [KeyPalette.resolve] decides every colour, in the order explicit override,
+ * derived from its parent, theme, system default. The chosen [KeyColor] theme is the base; Appearance's [KeyStyle]
+ * supplies the overrides. Send/Go/Search/Done keep the theme's action colour. */
 internal class KeyPaints(context: Context, val color: KeyColor, val style: KeyStyle = KeyStyle.Default) {
     private val set = color.keys
-    private val custom = style.keyFill?.takeIf { style.shape != KeyShape.Flat }
-    private val light = custom?.let(::isLight) ?: false
-    private fun derived(amount: Float) = custom?.let { blend(it, if (light) Color.BLACK else Color.WHITE, amount) }
+    private val base = KeyPalette.Base(
+        key = set?.keyFill ?: context.getColor(R.color.key),
+        modifier = set?.keyFill ?: context.getColor(R.color.modifier),
+        pressed = set?.keyPressedFill ?: context.getColor(R.color.pressed),
+        popup = set?.bubbleFill ?: context.getColor(R.color.sheet),
+        popupRim = set?.functionHeldFill ?: context.getColor(R.color.modifier),
+        choice = set?.accentSelectFill ?: context.getColor(R.color.ink),
+        ink = set?.ink ?: context.getColor(R.color.ink),
+        panel = context.getColor(R.color.keyboard))
+    private val resolved = KeyPalette.resolve(style, base)
 
-    /** Letters, special keys and the custom fill share one face colour, as under a theme. */
-    val key = custom ?: set?.keyFill ?: context.getColor(R.color.key)
-    val modifier = custom ?: set?.keyFill ?: context.getColor(R.color.modifier)
-    val pressed = derived(0.18f) ?: set?.keyPressedFill ?: context.getColor(R.color.pressed)
+    val key get() = resolved.key
+    val modifier get() = resolved.modifier
+    val pressed get() = resolved.pressed
+    val ink get() = resolved.ink
+    val quiet get() = resolved.quiet
+    val popup get() = resolved.popup
+    val popupRim get() = resolved.popupRim
+    val choice get() = resolved.choice
+    val choiceInk get() = resolved.choiceInk
+    /** The panel's base colour and optional gradient end, from Appearance or the system. */
+    val panel get() = resolved.panel
+    val panelEnd get() = resolved.panelEnd
 
-    /** A custom fill chooses black or white labels unless auto contrast was turned off; a theme keeps its own ink. */
-    val ink = if (custom != null && style.autoContrast) KeyStyle.labelOn(key).first
-    else set?.ink ?: context.getColor(R.color.ink)
-    val quiet = if (custom != null && style.autoContrast) quietOn(ink)
-    else set?.quiet ?: context.getColor(R.color.quiet)
-
-    /** The pop-up and held-option colours follow the same custom fill, not the theme it replaced. */
-    val popup = derived(0.10f) ?: set?.bubbleFill ?: context.getColor(R.color.sheet)
-    val popupRim = derived(0.25f) ?: set?.functionHeldFill ?: context.getColor(R.color.modifier)
-    val choice = derived(0.30f) ?: set?.accentSelectFill ?: context.getColor(R.color.ink)
-    val choiceInk = if (custom != null && style.autoContrast) KeyStyle.labelOn(choice).first
-    else set?.ink ?: context.getColor(R.color.page)
-
-    /** Send, Go, Search and Done stay in the theme's action colour; it is not a key-face colour. */
     fun action(editorAction: Int): Int? = set?.actionFill?.takeIf { isAction(editorAction) }
     val actionPressed get() = set?.actionPressedFill ?: pressed
 
     companion object {
-        private fun isLight(c: Int) = KeyStyle.labelOn(c).first == Color.BLACK
-        private fun blend(c: Int, toward: Int, amount: Float): Int {
-            fun part(from: Int, to: Int) = (from * (1f - amount) + to * amount).toInt().coerceIn(0, 255)
-            return Color.rgb(part(Color.red(c), Color.red(toward)), part(Color.green(c), Color.green(toward)),
-                part(Color.blue(c), Color.blue(toward)))
-        }
-        private fun quietOn(ink: Int) = if (ink == Color.BLACK) opaque(0x525763) else 0xB3FFFFFF.toInt()
-        private fun opaque(rgb: Int) = rgb or 0xFF000000.toInt()
         fun isAction(editorAction: Int) = editorAction == EditorInfo.IME_ACTION_SEND || editorAction == EditorInfo.IME_ACTION_GO ||
             editorAction == EditorInfo.IME_ACTION_SEARCH || editorAction == EditorInfo.IME_ACTION_DONE
     }

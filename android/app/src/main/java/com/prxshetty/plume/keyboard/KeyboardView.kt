@@ -48,10 +48,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
             insets
         }
         // A gradient belongs to the panel, not to each key: one drawable, and the keys stay legible over it.
-        val panel = context.getColor(R.color.keyboard)
-        val end = paints.style.panelEnd
-        background = if (end == null) ColorDrawable(panel)
-        else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(panel, end))
+        background = if (paints.panelEnd == null) ColorDrawable(paints.panel)
+        else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(paints.panel, paints.panelEnd!!))
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }

@@ -95,7 +95,7 @@
     <string name="settings_appearance">Appearance</string>
     <string name="settings_tools">Tools</string>
     <string name="settings_emoji">Emoji</string>
-    <string name="key_color_detail">The colour of the keys and their pop-ups.</string>
+    <string name="key_color_detail">Key, text, popup and background colours.</string>
     <string name="settings_keyboard_height_detail">How tall the keys and rows look.</string>
     <string name="tools_suggestion_strip">Suggestion strip</string>
     <string name="tools_hex_menu">Plume menu</string>
@@ -393,35 +393,33 @@
     <string name="key_vibration_detail">Vibrates keypresses at the strength you set instead of the phone’s. Follows Haptics and touch feedback</string>
     <string name="key_vibration_unsupported">This phone can’t change vibration strength, so keys keep the default tap</string>
     <string name="key_vibration_percent">%1$d%%</string>
-    <!-- Labs › Keyboard › Key colors, iPhone Hex's words. -->
-    <string name="key_colors">Key colors</string>
-    <string name="key_color">Color</string>
+    <!-- Appearance: one versioned shape/colour descriptor, saved in "typing"; the theme is the base palette. -->
+    <string name="key_color">Colours</string>
     <string name="key_color_black">Black</string>
     <string name="key_color_white">White</string>
     <string name="key_color_navy">Navy</string>
     <string name="key_color_forest">Forest</string>
     <string name="key_color_ember">Ember</string>
     <string name="key_color_burgundy">Burgundy</string>
-    <!-- Appearance: one versioned shape/panel descriptor, saved in "typing". -->
     <string name="appearance_key_shape">Key shape</string>
     <string name="appearance_key_shape_detail">Rounded, pill, square, none or a corner radius you choose</string>
-    <string name="appearance_panel">Keyboard background</string>
-    <string name="appearance_panel_detail">Solid colour or a gradient</string>
     <string name="appearance_shape_rounded">Rounded</string>
     <string name="appearance_shape_pill">Pill</string>
     <string name="appearance_shape_square">Square</string>
     <string name="appearance_shape_flat">None</string>
     <string name="appearance_shape_custom">Custom</string>
-    <string name="appearance_on">On</string>
-    <string name="appearance_off">Off</string>
     <string name="appearance_radius">Corner radius</string>
-    <string name="appearance_colour">Colour</string>
-    <string name="appearance_colour_hierarchy">A colour sets every key colour, including the pop-up. A custom fill is a child of that colour: picking another colour clears it.</string>
-    <string name="appearance_flat_no_fill">None draws no key face, so a key fill has nothing to colour. Choose a shape to use a custom fill.</string>
-    <string name="appearance_custom_fill">Custom key fill</string>
-    <string name="appearance_auto_contrast">Automatic label contrast</string>
-    <string name="appearance_auto_contrast_detail">Chooses black or white labels for the fill you pick</string>
-    <string name="appearance_contrast_warning">This fill gives less than 4.5:1 contrast with the label. Pick a lighter or darker colour.</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="appearance_key_colour">Key colour</string>
+    <string name="appearance_text_colour">Text colour</string>
+    <string name="appearance_auto_text">Automatic text colour</string>
+    <string name="appearance_auto_text_detail">Chooses black or white from the key or panel. Off uses the theme’s labels.</string>
+    <string name="appearance_popup_colour">On-tap popup colour</string>
+    <string name="appearance_background">Keyboard background</string>
+    <string name="appearance_from_theme">From theme</string>
+    <string name="appearance_colour_hierarchy">Theme sets the full palette. Key, text, popup and background colours override it; picking a theme clears them all.</string>
+    <string name="appearance_flat_no_fill">None draws no key face. Key colour is ignored and labels use the background; pop-ups keep their own colour.</string>
+    <string name="appearance_contrast_warning">This text has less than 4.5:1 contrast with its background. Pick another colour.</string>
     <string name="appearance_gradient">Gradient</string>
     <string name="appearance_gradient_detail">A gradient on the keyboard panel, not on the keys</string>
     <string name="test_keyboard_on_home">Test keyboard on Home</string>

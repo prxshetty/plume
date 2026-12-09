@@ -15,16 +15,23 @@ internal val KeyShape.label get() = when (this) {
     KeyShape.Custom -> R.string.appearance_shape_custom
 }
 
-/** One versioned value in "typing" prefs. Defaults are the keyboard as it was, so an existing install sees no change.
- * A value with an unknown version falls back to the defaults rather than drawing older keys with new meanings. */
+/** One versioned appearance descriptor in "typing" prefs: the shape plus every colour override. The chosen
+ * [KeyColor] theme stays a separate preference and is the base palette; null here means "use the theme/derived
+ * colour". Defaults are the keyboard as it was, so an existing install sees no change. */
 internal data class KeyStyle(
     val version: Int = VERSION,
     val shape: KeyShape = KeyShape.Rounded,
     val radiusDp: Float = 7f,
-    /** Child of the chosen KeyColor theme: overrides the key face and everything derived from it. */
-    val keyFill: Int? = null,
+    /** Key face. Its pressed state and, unless [popup] is set, the pop-up colours derive from it. */
+    val key: Int? = null,
+    /** Label ink. Null uses [autoText] to choose between contrast and the theme's own ink. */
+    val text: Int? = null,
+    val panel: Int? = null,
     val panelEnd: Int? = null,
-    val autoContrast: Boolean = true,
+    /** On-tap pop-up bubble; its rim and selected option derive from it. */
+    val popup: Int? = null,
+    /** With no explicit [text], choose black or white for contrast; off keeps the theme's ink. */
+    val autoText: Boolean = true,
 ) {
     /** The keycap radius for this size, in pixels. A pill is half the shorter side; Flat has no face to round. */
     fun radius(width: Int, height: Int, density: Float): Float = when (shape) {
@@ -39,14 +46,17 @@ internal data class KeyStyle(
         put("v", VERSION)
         put("shape", shape.name)
         put("radius", radiusDp.toDouble())
-        put("keyFill", keyFill?.let { hex(it) })
+        put("key", key?.let { hex(it) })
+        put("text", text?.let { hex(it) })
+        put("panel", panel?.let { hex(it) })
         put("panelEnd", panelEnd?.let { hex(it) })
-        put("autoContrast", autoContrast)
+        put("popup", popup?.let { hex(it) })
+        put("autoText", autoText)
     }.toString()
 
     companion object {
-        /** 1 had borders, which are gone; its other fields still mean the same and are carried forward. */
-        const val VERSION = 2
+        /** 1 had borders, 2 had "keyFill" and "autoContrast"; both map onto the wider palette. */
+        const val VERSION = 3
         val Default = KeyStyle()
 
         /** A few colours for the custom overrides, beside "from theme". Opaque ARGB values. */
@@ -62,9 +72,12 @@ internal data class KeyStyle(
                 Default.copy(
                     shape = runCatching { KeyShape.valueOf(json.getString("shape")) }.getOrDefault(Default.shape),
                     radiusDp = json.optDouble("radius", Default.radiusDp.toDouble()).toFloat().coerceIn(0f, 32f),
-                    keyFill = json.stringColour("keyFill"),
+                    key = json.stringColour("key") ?: json.stringColour("keyFill"),
+                    text = json.stringColour("text"),
+                    panel = json.stringColour("panel"),
                     panelEnd = json.stringColour("panelEnd"),
-                    autoContrast = json.optBoolean("autoContrast", Default.autoContrast),
+                    popup = json.stringColour("popup"),
+                    autoText = json.optBoolean("autoText", json.optBoolean("autoContrast", Default.autoText)),
                     version = VERSION)
             } catch (_: Throwable) { Default }
         }

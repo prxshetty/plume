@@ -14,13 +14,20 @@ class KeyStyleTest {
 
     @Test fun `a descriptor survives one versioned value`() {
         val style = KeyStyle(shape = KeyShape.Pill, radiusDp = 12f,
-            keyFill = 0xFFFFFFFF.toInt(), panelEnd = 0xFF3A4A5A.toInt(), autoContrast = false)
+            key = 0xFFFFFFFF.toInt(), text = 0xFF191C20.toInt(), panel = 0xFF3A4A5A.toInt(),
+            panelEnd = 0xFF2E6B4F.toInt(), popup = 0xFF8A3A3A.toInt(), autoText = false)
         assertEquals(style, KeyStyle.decode(style.encode()))
     }
 
     @Test fun `an old border value is dropped without losing the other choices`() {
         val old = """{"v":1,"shape":"Pill","radius":12.0,"border":true,"borderDp":2.0,"borderColor":"ff123456","keyFill":"ffffffff","autoContrast":true}"""
-        assertEquals(KeyStyle(shape = KeyShape.Pill, radiusDp = 12f, keyFill = 0xFFFFFFFF.toInt()),
+        assertEquals(KeyStyle(shape = KeyShape.Pill, radiusDp = 12f, key = 0xFFFFFFFF.toInt()),
+            KeyStyle.decode(old))
+    }
+
+    @Test fun `a v2 fill and auto contrast become key and auto text`() {
+        val old = """{"v":2,"shape":"Rounded","radius":7.0,"keyFill":"ff111111","panelEnd":"ff222222","autoContrast":false}"""
+        assertEquals(KeyStyle(key = 0xFF111111.toInt(), panelEnd = 0xFF222222.toInt(), autoText = false),
             KeyStyle.decode(old))
     }
 
