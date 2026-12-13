@@ -27,7 +27,8 @@ import kotlin.math.roundToInt
 /** Stays inside the IME window; opening a choice never changes the active editor. Its text uses the theme
  * palette ([paints]) because the menu sits on the themed panel, where system day/night colours can vanish. */
 internal class SpeechMenu(context: Context, private val ime: HexKeyboard, private val paints: KeyPaints,
-                          private val title: (String) -> Unit, private val close: () -> Unit) : ScrollView(context) {
+                          private val title: (String) -> Unit, private val close: () -> Unit,
+                          private val onClipboardPage: (Boolean) -> Unit = {}) : ScrollView(context) {
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
@@ -37,7 +38,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
-    private val clipboard = ClipboardPage(context, body, paints, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
+    private val clipboard = ClipboardPage(context, body, paints, paste = { close(); ime.pasteCopied(it) },
+        pasteImage = { close(); ime.pasteCopiedImage(it) }, redraw = { show(Page.Clipboard) })
     private var result: AskOutcome.Reply? = null
     private var changed = false
     private var direct = false
@@ -69,8 +71,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
             page == Page.Ask && direct || page == Page.Reply && direct) close() else home()
     }
     fun clipboardPage(direct: Boolean) {
-        this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
+        this.direct = direct; clipboard.holding = null; show(Page.Clipboard)
     }
+    /** The Clipboard page redraws in place (a pin, a swipe, Clear in the strip): its scroll stays. */
+    fun refreshClipboard() { if (page == Page.Clipboard) show(Page.Clipboard) }
     /** The Hex menu's Ask entry: settings for what goes with the next Ask, not the feature itself. */
     fun askSettingsPage(direct: Boolean) {
         this.direct = direct; show(Page.Ask)
@@ -85,7 +89,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
     private fun show(next: Page) {
         // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
         val again = next == Page.Clipboard && page == Page.Clipboard
-        page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
+        page = next; onClipboardPage(next == Page.Clipboard)
+        title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
         when (next) {
             Page.Home -> {
                 // Labs › Keyboard › Clipboard history; never in a password field.
@@ -245,11 +250,14 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
     }
 
 
-    /** An image result uses Android's content-commit route where the editor accepts it. */
+    /** An image result uses Android's content-commit route where the editor accepts it. One that lands in the
+     * field is registered for Ask, so asking about it can attach the picture itself. */
     private fun insertImage(uri: android.net.Uri, label: String) {
         val ic = ime.currentInputConnection ?: return
-        if (!ImageCommit.commit(context, ic, uri, label) && !ImageCommit.copyToClipboard(context, uri, label)) close()
-        else close()
+        if (ImageCommit.commit(context, ic, uri, label)) {
+            if (uri.scheme == "file") uri.path?.let { ime.fieldImages.register(java.io.File(it)) }
+        } else ImageCommit.copyToClipboard(context, uri, label)
+        close()
     }
 
     private fun header(text: String) {

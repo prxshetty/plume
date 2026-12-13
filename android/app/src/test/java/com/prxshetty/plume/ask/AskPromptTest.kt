@@ -30,7 +30,7 @@ class AskPromptTest {
     @Test fun aPictureIsSentAsContentPartsWithTheInstruction() {
         val parts = AskPrompt.messages(
             AskInput("", "what should I say?", "", false),
-            AskContext(imageDataUrl = "data:image/jpeg;base64,abc")).last().content as List<*>
+            AskContext(imageDataUrls = listOf("data:image/jpeg;base64,abc"))).last().content as List<*>
         assertEquals(2, parts.size)
         val text = parts[0] as Map<*, *>
         val image = parts[1] as Map<*, *>
@@ -38,6 +38,19 @@ class AskPromptTest {
         assertTrue((text["text"] as String).endsWith("Instruction: what should I say?"))
         assertEquals("image_url", image["type"])
         assertEquals("data:image/jpeg;base64,abc", (image["image_url"] as Map<*, *>)["url"])
+    }
+
+    @Test fun aPictureInTheFieldReadsAsAPlaceholderInTheText() {
+        val raw = "look \uFFFC this"
+        val input = AskInput(raw, "describe it", raw, false)
+        val plain = AskPrompt.messages(input, AskContext()).last().content as String
+        assertTrue(plain.contains("look [Image] this"))
+        assertTrue(plain.contains("[Image] marks a picture inserted in the field."))
+        val parts = AskPrompt.messages(input,
+            AskContext(imageDataUrls = listOf("data:image/jpeg;base64,one"))).last().content as List<*>
+        val text = (parts[0] as Map<*, *>)["text"] as String
+        assertTrue(text.contains("look [Image] this"))
+        assertTrue(text.contains("the pictures are attached after this text."))
     }
 
     @Test fun anEmptyInstructionFallsBackToTheDefault() {

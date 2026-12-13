@@ -1,7 +1,9 @@
 package com.prxshetty.plume.keyboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Labs › Keyboard › Offer what I just copied (JustCopied.kt, #3188): which kept copy the strip offers, once, and that
@@ -13,18 +15,18 @@ class JustCopiedTest {
 
     @Test fun theNewestCopyFromTheLastTwoMinutesIsOffered() {
         val items = listOf(copied("older", 60 * second), copied("newest", 30 * second))
-        assertEquals("newest", JustCopied.fresh(items, now, offered = 0)?.text)
+        assertEquals("newest", (JustCopied.fresh(items, now, offered = 0) as? CopiedText)?.text)
     }
 
     @Test fun aCopyTwoMinutesOldIsNotOffered() {
         assertNull(JustCopied.fresh(listOf(copied("old", JustCopied.FRESH_MS)), now, offered = 0))
-        assertEquals("new", JustCopied.fresh(listOf(copied("new", JustCopied.FRESH_MS - 1)), now, offered = 0)?.text)
+        assertEquals("new", (JustCopied.fresh(listOf(copied("new", JustCopied.FRESH_MS - 1)), now, offered = 0) as? CopiedText)?.text)
     }
 
     @Test fun onlyTheNewestCopyCountsEvenWhenAnOlderOneIsPinned() {
         // The kept list puts pinned texts first; the newest copy is what was just copied.
         val items = listOf(copied("pinned", 10 * second, pinned = true), copied("just now", 5 * second))
-        assertEquals("just now", JustCopied.fresh(items, now, offered = 0)?.text)
+        assertEquals("just now", (JustCopied.fresh(items, now, offered = 0) as? CopiedText)?.text)
         // An older copy never stands in for one already offered.
         assertNull(JustCopied.fresh(items, now, offered = now - 5 * second))
     }
@@ -33,7 +35,7 @@ class JustCopiedTest {
         val first = copied("link", 30 * second)
         assertNull(JustCopied.fresh(listOf(first), now, offered = first.copiedAt))
         val next = copied("code", 10 * second)
-        assertEquals("code", JustCopied.fresh(listOf(next, first), now, offered = first.copiedAt)?.text)
+        assertEquals("code", (JustCopied.fresh(listOf(next, first), now, offered = first.copiedAt) as? CopiedText)?.text)
     }
 
     @Test fun nothingIsOfferedWhenNothingIsKept() {
@@ -43,6 +45,14 @@ class JustCopiedTest {
 
     @Test fun aCopyDatedAfterNowByAClockSetBackIsNotOffered() {
         assertNull(JustCopied.fresh(listOf(CopiedText("later", now + second)), now, offered = 0))
+    }
+
+    @Test fun aFreshImageIsOfferedLikeAText() {
+        val image = CopiedImage("file", "thumb", "image/png", now - second)
+        val items = listOf(copied("older", 60 * second), image)
+        assertEquals(image, JustCopied.fresh(items, now, offered = 0))
+        // Offered once, as a text is.
+        assertNull(JustCopied.fresh(items, now, offered = image.copiedAt))
     }
 
     @Test fun theChipShowsTheFirstLine() {
@@ -76,5 +86,26 @@ class JustCopiedTest {
         // A password field reads the field only, never the kept texts.
         JustCopied.offer(true, true, true, false, secure = { asked++; true }, fresh = { asked++; item })
         assertEquals(1, asked)
+    }
+
+    // The clipboard edge chip beside the suggestions (ClipboardEdge): persistent while history has
+    // entries, so the clipboard is reachable mid-word; never the just-copied offer's consumption.
+
+    @Test fun theEdgeChipShowsBesideSuggestionsWhenHistoryHasEntries() {
+        assertTrue(ClipboardEdge.show(history = true, secure = false, idleLine = true) { true })
+    }
+
+    @Test fun theEdgeChipHidesWithoutEntriesOrSuggestions() {
+        assertFalse(ClipboardEdge.show(history = true, secure = false, idleLine = true) { false })
+        assertFalse(ClipboardEdge.show(history = true, secure = false, idleLine = false) { true })
+    }
+
+    @Test fun theEdgeChipNeverShowsInAPasswordField() =
+        assertFalse(ClipboardEdge.show(history = true, secure = true, idleLine = true) { true })
+
+    @Test fun withHistoryOffNothingIsReadForTheEdgeChip() {
+        var asked = 0
+        assertFalse(ClipboardEdge.show(history = false, secure = false, idleLine = true) { asked++; true })
+        assertEquals(0, asked)
     }
 }

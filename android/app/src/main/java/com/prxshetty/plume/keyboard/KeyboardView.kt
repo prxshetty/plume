@@ -36,6 +36,9 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     private var phase = SpeechPhase.Idle
     /** Where the key held for More characters was, so TalkBack's focus can go back to it. */
     private var heldAt: IntArray? = null
+    /** The Clipboard page is showing in the menu (so the strip offers Clear beside Done), and Clear's asking. */
+    private var clipboardShowing = false
+    private var clipboardClearArmed = false
 
     init {
         orientation = VERTICAL
@@ -58,7 +61,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
         background = panelBackground(context, paints)
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu).apply { visibility = GONE }
+        menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu) { shown -> clipboardPageShown(shown) }
+            .apply { visibility = GONE }
         addView(menu, LayoutParams(-1, keys.menuHeight))
         status(SpeechPhase.Idle, context.getString(R.string.keyboard_hint_hold))
     }
@@ -104,6 +108,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     override fun shown(slots: List<Suggestion?>) = strip.suggestions(slots)
     override fun undoDictation(shown: Boolean) = strip.undo(shown)
     override fun toolsChanged() = strip.update()
+    /** Settings › Tools › Suggestions changed: the strip's slots are rebuilt at the new count. */
+    fun suggestionsCountChanged() = strip.suggestionsCountChanged()
     fun askBusy(on: Boolean, message: String = "") = strip.askBusy(on, message)
     fun notice(notice: StripNotice?) = strip.notice(notice)
     /** The strip's notice showing now, if any. */
@@ -155,12 +161,33 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
         menu.accents(accents) { accent -> closeMenu(); ime.engine.type(accent) }
     }
     fun backInMenu() { if (menu.visibility == VISIBLE) menu.back() }
+    /** The menu's page changed: only the Clipboard page carries a Clear button in the strip. */
+    private fun clipboardPageShown(shown: Boolean) {
+        clipboardShowing = shown
+        if (!shown) clipboardClearArmed = false
+        strip.update()
+    }
+    /** Whether the strip shows Clear beside Done now: this page up, with unpinned copies to clear. */
+    fun clipboardClearShown(): Boolean =
+        clipboardShowing && ClipboardHistory.items(context).any { !it.pinned }
+    fun clipboardClearArmedNow(): Boolean = clipboardClearArmed
+    /** Clear in the strip: the first tap asks (the button turns to asking), the second deletes the unpinned. */
+    fun clipboardClearTap() {
+        if (!clipboardClearArmed) clipboardClearArmed = true
+        else {
+            ClipboardHistory.clearUnpinned(context)
+            clipboardClearArmed = false
+            menu.refreshClipboard()
+        }
+        strip.update()
+    }
     /** [configure] false: the caller sets typing up next (a new field), so the keys are drawn once. */
     fun closeMenu(configure: Boolean = true) {
         if (menu.visibility != VISIBLE) return
         menu.askClosed()
         ime.askRunner.cancel()
         menu.visibility = GONE; keys.visibility = VISIBLE
+        clipboardShowing = false; clipboardClearArmed = false
         strip.choosing = false; strip.menuClosed(); keys.refreshSpace()
         if (configure) ime.engine.configureTyping(keepWord = true)
         strip.update()

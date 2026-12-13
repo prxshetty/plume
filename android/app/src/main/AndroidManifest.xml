@@ -9,6 +9,11 @@
     <!-- Whether the phone's network charges for data (unmetered Wi-Fi or not), so the speech model waits for Wi-Fi
          unless the person chooses mobile data. Hex asks for nothing else about the network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Settings › Clipboard › Add screenshots: Android saves a screenshot without copying it, so the keyboard
+         needs photo access to offer one. Read only when that switch is on. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Hex registers no non-exported dynamic receivers through ContextCompat (below Android 13 they need this
@@ -55,6 +60,12 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.words"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/words_files" />
+        </provider>
+        <!-- Shares a kept clipboard image (res/xml/clipboard_files.xml) with an editor the person taps it into,
+            per-insert grants only; the folder itself is never exported. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.clipboard"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/clipboard_files" />
         </provider>
         <service android:name=".keyboard.HexKeyboard" android:label="@string/app_name"
             android:theme="@style/HexIme" android:exported="true"

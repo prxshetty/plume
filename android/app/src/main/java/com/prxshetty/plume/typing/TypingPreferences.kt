@@ -55,6 +55,10 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var localCurrency: Boolean
         get() = prefs.getBoolean(LOCAL_CURRENCY, false)
         set(value) { prefs.edit().putBoolean(LOCAL_CURRENCY, value).apply() }
+    /** Settings › Tools › Suggestions: how many suggestions the strip shows, 1–5, three by default. */
+    var stripSuggestions: Int
+        get() = Suggestion.clampSlots(prefs.getInt(STRIP_SUGGESTIONS, Suggestion.SLOTS))
+        set(value) { prefs.edit().putInt(STRIP_SUGGESTIONS, Suggestion.clampSlots(value)).apply() }
     /** Labs › Keyboard › Emoji suggestions: the word being typed's emoji in the strip, off by default. */
     var emojiSuggestions: Boolean
         get() = prefs.getBoolean(EMOJI_SUGGESTIONS, false)
@@ -181,13 +185,32 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var shiftedWords: Boolean
         get() = prefs.getBoolean(SHIFTED_WORDS, false)
         set(value) { prefs.edit().putBoolean(SHIFTED_WORDS, value).apply() }
-    /** Labs › Keyboard › Clipboard history: the last texts copied, kept on this phone and offered in the Hex menu
+    /** Settings › Clipboard › Clipboard history: copies kept on this phone and offered in the Hex menu
      * ([com.prxshetty.plume.keyboard.ClipboardHistory]). Off by default; off, the clipboard is never read for it. */
     var clipboardHistory: Boolean
         get() = prefs.getBoolean(CLIPBOARD_HISTORY, false)
         set(value) { prefs.edit().putBoolean(CLIPBOARD_HISTORY, value).apply() }
-    /** Labs › Keyboard › Offer what I just copied: with Clipboard history and Keyboard tools on, the text copied in the
-     * last 2 minutes shows once as a chip in the tools' place ([com.prxshetty.plume.keyboard.JustCopied], #3188). Off by default. */
+    /** Settings › Clipboard › Include images: copied images are kept beside texts. On by default; turning it off
+     * deletes the images already kept and stops new ones being taken. */
+    var includeClipboardImages: Boolean
+        get() = prefs.getBoolean(CLIPBOARD_IMAGES, true)
+        set(value) { prefs.edit().putBoolean(CLIPBOARD_IMAGES, value).apply() }
+    /** Settings › Clipboard › How long copies stay: unpinned copies go this long after they were copied
+     * (0 = never). An hour by default, as Android's own clipboard history keeps them. */
+    var clipboardExpiryMs: Long
+        get() = prefs.getLong(CLIPBOARD_EXPIRY, 60 * 60 * 1000L)
+        set(value) { prefs.edit().putLong(CLIPBOARD_EXPIRY, value).apply() }
+    /** Settings › Clipboard › Copies kept: newest unpinned copies kept, and the same number pinned. 20 by default. */
+    var clipboardMaxItems: Int
+        get() = prefs.getInt(CLIPBOARD_MAX, 20)
+        set(value) { prefs.edit().putInt(CLIPBOARD_MAX, value).apply() }
+    /** Settings › Clipboard › Add screenshots: newly saved screenshots are added to history like copied images.
+     * Off by default; needs photo access, and only takes pictures saved after it was turned on. */
+    var clipboardScreenshots: Boolean
+        get() = prefs.getBoolean(CLIPBOARD_SCREENSHOTS, false)
+        set(value) { prefs.edit().putBoolean(CLIPBOARD_SCREENSHOTS, value).apply() }
+    /** Settings › Clipboard › Show clipboard in the strip: with Clipboard history and Keyboard tools on, the copy made
+     * in the last 2 minutes shows once as a chip in the tools' place ([com.prxshetty.plume.keyboard.JustCopied], #3188). Off by default. */
     var offerCopied: Boolean
         get() = prefs.getBoolean(OFFER_COPIED, false)
         set(value) { prefs.edit().putBoolean(OFFER_COPIED, value).apply() }
@@ -319,8 +342,13 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val IMPORTED_WORDS = "importedWordsRevision"
         /** How many imported words are kept, saved with them. */
         const val IMPORTED_WORDS_COUNT = "importedWordsCount"
+        const val STRIP_SUGGESTIONS = "stripSuggestions"
         const val PASSWORD_MANAGER_SUGGESTIONS = "passwordManagerSuggestions"
         const val CLIPBOARD_HISTORY = "clipboardHistory"
+        const val CLIPBOARD_IMAGES = "clipboardImages"
+        const val CLIPBOARD_EXPIRY = "clipboardExpiryMs"
+        const val CLIPBOARD_MAX = "clipboardMaxItems"
+        const val CLIPBOARD_SCREENSHOTS = "clipboardScreenshots"
         const val OFFER_COPIED = "offerCopied"
         const val VOICE_ONLY = "voiceOnly"
         const val VOICE_BAR_FROM_MENU = "voiceBarFromMenu"

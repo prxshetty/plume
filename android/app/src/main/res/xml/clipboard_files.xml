@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only kept clipboard images are ever shared (Clipboard history: tap an image into a field). -->
+<paths>
+    <files-path name="clipboard-images" path="clipboard-images/" />
+</paths>

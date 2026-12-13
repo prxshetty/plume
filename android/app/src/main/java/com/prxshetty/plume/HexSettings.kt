@@ -1,6 +1,7 @@
 package com.prxshetty.plume
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.app.ActivityManager
 import android.graphics.BitmapFactory
 import android.content.ClipboardManager
@@ -16,6 +17,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
@@ -81,6 +83,7 @@ import com.prxshetty.plume.keyboard.KeyPaints
 import com.prxshetty.plume.keyboard.PanelPhoto
 import com.prxshetty.plume.keyboard.KeyStyle
 import com.prxshetty.plume.keyboard.ClipboardHistory
+import com.prxshetty.plume.keyboard.ScreenshotWatcher
 import com.prxshetty.plume.keyboard.hexClip
 import com.prxshetty.plume.keyboard.VoiceOnly
 import com.prxshetty.plume.keyboard.HoldDelay
@@ -88,6 +91,7 @@ import com.prxshetty.plume.keyboard.KeyboardHeight
 import com.prxshetty.plume.speech.*
 import com.prxshetty.plume.typing.AdaptiveTouchModel
 import com.prxshetty.plume.typing.AdaptiveTouchStore
+import com.prxshetty.plume.typing.Suggestion
 import com.prxshetty.plume.typing.TypingPreferences
 import com.prxshetty.plume.updates.Updates
 import com.prxshetty.plume.words.ImportedWordsRows
@@ -98,7 +102,8 @@ import com.prxshetty.plume.words.WordsStore
 
 private enum class Page(val title: Int) {
     Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard),
-    Appearance(R.string.settings_appearance), Tools(R.string.settings_tools), Emoji(R.string.settings_emoji),
+    Appearance(R.string.settings_appearance), Tools(R.string.settings_tools), Clipboard(R.string.settings_clipboard),
+    Emoji(R.string.settings_emoji),
     Privacy(R.string.settings_privacy),
     Ask(R.string.settings_ask),
     Labs(R.string.settings_labs),
@@ -187,6 +192,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     }
     // Colours › Keyboard background › Photo: the system picker needs no storage permission; the copy is
     // downscaled into private storage by PanelPhoto and the keyboard rebuilds through the prefs listener.
+    // Settings › Clipboard › Add screenshots needs photo access; Android 13 split it from external storage.
+    var screenshotsGranted by remember(revision) {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, ScreenshotWatcher.permission()) == PackageManager.PERMISSION_GRANTED)
+    }
+    val screenshotPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        screenshotsGranted = ok
+        if (ok) {
+            typing.clipboardScreenshots = true
+            ScreenshotWatcher.sync(context, typing)
+        }
+    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val scrim = PanelPhoto.save(context, uri)
@@ -310,12 +326,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val storedFixes = remember(revision) { fixStore.hasRecords() }
     var forgetting by remember { mutableStateOf(false) }
     var signatureDraft by remember { mutableStateOf(speech.signatureText) }
+    val stripSuggestions = remember(revision) { typing.stripSuggestions }
     val emojiSuggestions = remember(revision) { typing.emojiSuggestions }
     val emojiSearch = remember(revision) { typing.emojiSearch }
     val keyboardTools = remember(revision) { typing.keyboardTools }
     val toolsBetweenWords = remember(revision) { typing.toolsBetweenWords }
     val clipboardHistory = remember(revision) { typing.clipboardHistory }
     val offerCopied = remember(revision) { typing.offerCopied }
+    val includeImages = remember(revision) { typing.includeClipboardImages }
+    val clipboardStripButton = remember(revision) { typing.stripTool("clipboard") }
+    val addScreenshots = remember(revision) { typing.clipboardScreenshots }
+    val clipboardExpiryMs = remember(revision) { typing.clipboardExpiryMs }
+    val clipboardMaxItems = remember(revision) { typing.clipboardMaxItems }
     val smartQuotes = remember(revision) { typing.smartQuotes }
     val swipeDeleteLetters = remember(revision) { typing.swipeDeleteLetters }
     val spaceHoldCursor = remember(revision) { typing.spaceHoldCursor }
@@ -480,7 +502,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         if (notice != null) Label(notice, muted = true, size = 14, lines = 3)
                         Updates.HomeCard()
                         Card {
-                            listOf(Page.Dictation, Page.Keyboard, Page.Appearance, Page.Tools,
+                            listOf(Page.Dictation, Page.Keyboard, Page.Appearance, Page.Tools, Page.Clipboard,
                                 Page.Ask, Page.Privacy).forEachIndexed { i, dest ->
                                 if (i != 0) Rule()
                                 Entry(stringResource(dest.title), action = { open(dest) })
@@ -671,6 +693,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Label(stringResource(R.string.tools_suggestion_strip), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
                             Card {
+                                // A number, not a page: tap it to cycle 1–5, wrapping back to 1.
+                                Entry(stringResource(R.string.suggestions_count),
+                                    stringResource(R.string.suggestions_count_detail),
+                                    value = stripSuggestions.toString(),
+                                    action = { typing.stripSuggestions = typing.stripSuggestions % Suggestion.MAX_SLOTS + 1 })
+                                Rule()
                                 @Composable fun tool(name: String, label: Int, note: Int, before: Int = 0) {
                                     if (before != 0) Rule()
                                     Toggle(stringResource(label), stringResource(note), typing.stripTool(name)) { on ->
@@ -689,21 +717,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 }
                                 Rule()
                                 tool("paste", R.string.strip_tool_paste, R.string.strip_tool_paste_detail)
-                                Rule()
-                                tool("clipboard", R.string.strip_tool_clipboard, R.string.strip_tool_clipboard_detail)
-                                if (typing.stripTool("clipboard")) {
-                                    Rule()
-                                    Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
-                                        clipboardHistory, noteLines = Int.MAX_VALUE) {
-                                        typing.clipboardHistory = it
-                                        if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
-                                    }
-                                    Rule()
-                                    Toggle(stringResource(R.string.suggestion_clipboard), stringResource(R.string.offer_copied_detail),
-                                        offerCopied, enabled = clipboardHistory, noteLines = Int.MAX_VALUE) {
-                                        typing.offerCopied = it
-                                    }
-                                }
                                 Rule()
                                 tool("undo", R.string.strip_tool_undo, R.string.strip_tool_undo_detail)
                                 Rule()
@@ -795,6 +808,68 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),
                                     volumeInMenu) { typing.volumeInMenu = it }
+                            }
+                            Spacer(Modifier.height(72.dp))
+                        }
+                    }
+                    Page.Clipboard -> {
+                        // Settings › Clipboard: what is kept, of what kind, how many, and for how long. The strip's
+                        // Everything Clipboard is decided here, its strip button included; Tools keeps no clipboard row.
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Card {
+                                Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
+                                    clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                    typing.clipboardHistory = it
+                                    if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
+                                }
+                                Rule()
+                                Toggle(stringResource(R.string.clipboard_include_images), stringResource(R.string.clipboard_include_images_detail),
+                                    includeImages, enabled = clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                    typing.includeClipboardImages = it
+                                    if (!it) ClipboardHistory.removeImages(context)
+                                }
+                                Rule()
+                                Toggle(stringResource(R.string.clipboard_add_screenshots),
+                                    stringResource(if (screenshotsGranted) R.string.clipboard_add_screenshots_detail
+                                    else R.string.clipboard_add_screenshots_permission),
+                                    addScreenshots, enabled = clipboardHistory && includeImages, noteLines = Int.MAX_VALUE) { on ->
+                                    if (on && !screenshotsGranted) screenshotPermission.launch(ScreenshotWatcher.permission())
+                                    else {
+                                        typing.clipboardScreenshots = on
+                                        if (on) ScreenshotWatcher.sync(context, typing)
+                                    }
+                                }
+                                Rule()
+                                Toggle(stringResource(R.string.clipboard_strip_button), stringResource(R.string.clipboard_strip_button_detail),
+                                    clipboardStripButton) {
+                                    typing.setStripTool("clipboard", it)
+                                    typing.keyboardTools = typing.anyStripTool()
+                                }
+                                Rule()
+                                Toggle(stringResource(R.string.offer_copied), stringResource(R.string.offer_copied_detail),
+                                    offerCopied, enabled = clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                    typing.offerCopied = it
+                                }
+                                Rule()
+                                Entry(stringResource(R.string.clipboard_expiry), stringResource(R.string.clipboard_expiry_detail),
+                                    value = "", noteLines = Int.MAX_VALUE)
+                                listOf(15 * 60 * 1000L to R.string.clipboard_expiry_15m,
+                                    60 * 60 * 1000L to R.string.clipboard_expiry_1h,
+                                    6 * 60 * 60 * 1000L to R.string.clipboard_expiry_6h,
+                                    24 * 60 * 60 * 1000L to R.string.clipboard_expiry_24h,
+                                    0L to R.string.clipboard_expiry_never).forEach { (ms, label) ->
+                                    Rule()
+                                    Entry(stringResource(label), value = if (ms == clipboardExpiryMs) "✓" else "",
+                                        action = { typing.clipboardExpiryMs = ms })
+                                }
+                                Rule()
+                                Entry(stringResource(R.string.clipboard_max_items), stringResource(R.string.clipboard_max_items_detail),
+                                    value = "", noteLines = Int.MAX_VALUE)
+                                listOf(20, 50, 100).forEach { max ->
+                                    Rule()
+                                    Entry(max.toString(), value = if (max == clipboardMaxItems) "✓" else "",
+                                        action = { typing.clipboardMaxItems = max })
+                                }
                             }
                             Spacer(Modifier.height(72.dp))
                         }

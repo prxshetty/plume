@@ -15,28 +15,49 @@ internal data class Suggestion(val text: String, val kind: Kind) {
     enum class Kind { Typed, Fix, Word, Next, Emoji }
 
     companion object {
-        /** The strip shows three slots. */
+        /** The strip shows three slots by default (Settings › Tools › Suggestions). */
         const val SLOTS = 3
-        /** [slots] with [emoji] appended, dropping the least likely word to make room. A null
-         * [emoji] leaves [slots] exactly as they were. */
-        fun withEmoji(slots: List<Suggestion>, emoji: String?): List<Suggestion> =
-            if (emoji == null) slots else slots.take(SLOTS - 1) + Suggestion(emoji, Kind.Emoji)
+        const val MIN_SLOTS = 1
+        const val MAX_SLOTS = 5
 
-        /** The strip's [SLOTS] slots in display order. With a [Kind.Typed] slot they show as given,
-         * except that the emoji is padded into the last slot (so `[Typed]` plus an emoji leaves the
-         * middle empty rather than putting it there). Without one, the likeliest word takes the
-         * middle and the next the left, as Gboard and iPhone place them; the emoji keeps the last. */
-        fun place(slots: List<Suggestion>): List<Suggestion?> {
-            val shown = arrayOfNulls<Suggestion>(SLOTS)
-            val emoji = slots.firstOrNull { it.kind == Kind.Emoji }
-            val words = slots.filter { it.kind != Kind.Emoji }
-            if (slots.any { it.kind == Kind.Typed }) {
-                words.take(if (emoji == null) SLOTS else SLOTS - 1).forEachIndexed { i, slot -> shown[i] = slot }
-            } else {
-                shown[1] = words.getOrNull(0); shown[0] = words.getOrNull(1)
-                shown[2] = words.getOrNull(2)
+        fun clampSlots(count: Int) = count.coerceIn(MIN_SLOTS, MAX_SLOTS)
+
+        /** Slot indices from the one a person reads first outward: the centre for odd counts (the likeliest
+         * word's place at 3 and 5), index 0 for 2, then alternating left and right. */
+        fun priority(count: Int): List<Int> {
+            val centre = (count - 1) / 2
+            return buildList {
+                add(centre)
+                for (d in 1 until count) {
+                    if (centre - d >= 0) add(centre - d)
+                    if (centre + d < count) add(centre + d)
+                }
             }
-            if (emoji != null) shown[2] = emoji
+        }
+
+        /** [slots] with [emoji] appended, dropping the least likely word to make room. A null [emoji]
+         * leaves [slots] exactly as they were, as does a one-slot strip: the likeliest word keeps that
+         * slot rather than the emoji taking the only room there is. */
+        fun withEmoji(slots: List<Suggestion>, emoji: String?, count: Int = SLOTS): List<Suggestion> =
+            if (emoji == null || count < 2) slots else slots.take(count - 1) + Suggestion(emoji, Kind.Emoji)
+
+        /** [count] slots in display order. With a [Kind.Typed] slot they show as given, except that the
+         * emoji is padded into the last slot (so `[Typed]` plus an emoji leaves the middle empty rather
+         * than putting it there). Without one, words fill from [priority] outward, as Gboard and iPhone
+         * place the likeliest in the middle at 3; the emoji keeps the last slot. */
+        fun place(slots: List<Suggestion>, count: Int = SLOTS): List<Suggestion?> {
+            val shown = arrayOfNulls<Suggestion>(count)
+            // One slot shows the likeliest word alone: the emoji never takes the only slot there is.
+            val emoji = if (count >= 2) slots.firstOrNull { it.kind == Kind.Emoji } else null
+            val words = slots.filter { it.kind != Kind.Emoji }
+            val wordSlots = if (emoji == null) count else count - 1
+            if (slots.any { it.kind == Kind.Typed }) {
+                words.take(wordSlots).forEachIndexed { i, slot -> shown[i] = slot }
+            } else {
+                val indices = priority(count).filter { it < wordSlots }
+                words.take(wordSlots).forEachIndexed { rank, slot -> shown[indices[rank]] = slot }
+            }
+            if (emoji != null) shown[count - 1] = emoji
             return shown.toList()
         }
     }
@@ -126,7 +147,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
      * rest; nothing after a handle, path, number or a second space, or before a space is typed.
      * `before` is the text before the cursor; a bare word counts as one just finished. Capitalised
      * as shift would be, by default at a sentence's start. */
-    fun predictions(before: String, capitalize: Boolean? = null): List<String> {
+    fun predictions(before: String, capitalize: Boolean? = null, count: Int = Suggestion.SLOTS): List<String> {
         if (standIn) return emptyList()
         val text = if (endsBareWord(before)) "$before " else before
         val words = when {
@@ -144,11 +165,11 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
             }
         }.orEmpty()
         val upper = addsCapitals && (capitalize ?: startsSentence(text))
-        val out = ArrayList<String>(3)
+        val out = ArrayList<String>(count)
         for (w in words) {
             val shown = if (upper) w.replaceFirstChar { it.uppercase() } else if (addsCapitals) displayed(w) else w.lowercase()
             if (out.none { it.equals(shown, ignoreCase = true) }) out.add(shown)
-            if (out.size == 3) break
+            if (out.size == count) break
         }
         return out
     }
@@ -209,7 +230,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
      * space would put in and the readings are offered too, as plain words space never puts in (Keyboard ›
      * Autocorrect off, as Gboard keeps its suggestions with auto-correction off). */
     @JvmOverloads
-    fun strip(autocorrect: Boolean = true, nearWords: Boolean = autocorrect): List<Suggestion> {
+    fun strip(autocorrect: Boolean = true, nearWords: Boolean = autocorrect, count: Int = Suggestion.SLOTS): List<Suggestion> {
         if (token.length !in 1..MAX_LENGTH) return emptyList()
         val typed = Suggestion(token, Suggestion.Kind.Typed)
         // Your shortcut: what you typed and its phrase, which space puts in whatever autocorrect does.
@@ -219,7 +240,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         val pool = ArrayList<String>(4)
         val lower = lookup(token.lowercase())
         val showTyped = standIn || fix != null || near != null || blocked(token) || knows(lower)
-        val size = if (showTyped) 2 else 3
+        val size = if (showTyped) (count - 1).coerceAtLeast(1) else count
         val lowered = !addsCapitals && token.none { it.isUpperCase() }
         fun add(word: String) {
             val s = if (lowered && decoder.personal?.owns(word) != true) word.lowercase() else word

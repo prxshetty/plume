@@ -87,6 +87,27 @@ class SteadyStripTest {
         assertEquals(listOf(null, null, emoji.text), texts(other.arrange("smil", listOf(emoji), typed("smil"))))
     }
 
+    @Test fun aLargerStripCountLaysOutAndKeepsWords() {
+        // Settings › Tools › Suggestions at five: five slots, words kept where they sat.
+        val strip = SteadyStrip()
+        val five = strip.arrange("gon", listOf(word("gonna"), word("gone"), word("going"), word("gone2"), word("gonna2")),
+            count = 5)
+        assertEquals(5, five.size)
+        val next = strip.arrange("gonn", listOf(word("gonne"), word("gonna"), word("going"), word("gone"), word("gone2")),
+            count = 5)
+        // "gonna" was shown at index 2 above; second strip keeps it there among the five.
+        assertEquals("gonna", next[2]?.text)
+    }
+
+    @Test fun resettingTheLayoutForgetsPlacesButNotTheWord() {
+        val strip = SteadyStrip()
+        strip.arrange("gon", listOf(typed("gon"), fix("gone"), word("gonna")))
+        strip.resetLayout()
+        // Same word, next letter: laid out as the model places it now, not kept in the old slots.
+        val next = strip.arrange("gonn", listOf(typed("gonn"), word("gonna"), word("gonne")))
+        assertEquals(listOf("gonn", "gonna", "gonne"), texts(next))
+    }
+
     @Test fun aKnownWordIsPlacedAsTheModelOrdersIt() {
         val strip = SteadyStrip()
         assertEquals(listOf("go", "good", "going"),

@@ -33,8 +33,8 @@ internal interface KeyboardSurface {
     fun showPage(page: KeyboardPage)
     /** The strip, in the typing model's order: what was typed first when it shows, then the fix or the
      * likeliest word, then the rest. Next words after a space are [Suggestion.Kind.Next]. */
-    fun suggestions(slots: List<Suggestion>) = shown(Suggestion.place(slots))
-    /** The strip's slots as shown, left to right ([Suggestion.SLOTS], null for an empty one). */
+    fun suggestions(slots: List<Suggestion>, count: Int = Suggestion.SLOTS) = shown(Suggestion.place(slots, count))
+    /** The strip's slots as shown, left to right ([count] of them, null for an empty one). */
     fun shown(slots: List<Suggestion?>)
     /** Offer Undo dictation, or stop offering it. */
     fun undoDictation(shown: Boolean)
@@ -111,6 +111,24 @@ internal class KeyboardEngine(
     }
     private var pendingChip: Runnable? = null
     private val steady = SteadyStrip()
+    /** How many strip slots to fill (Settings › Tools › Suggestions): read once here from the preference
+     * and passed explicitly through the strip pipeline, so no component re-reads it on its own. */
+    var stripCount: Int = feedback.stripSuggestions
+        private set
+    /** The last strip [showStrip] showed, so a slot-count change can lay it out again at the new count. */
+    private var lastStrip: List<Suggestion> = emptyList()
+
+    /** Settings › Tools › Suggestions changed: forget where words sat, then show the current word's strip
+     * (or the last strip) again at the new count, without touching the word being typed. */
+    fun stripSuggestionsChanged() {
+        val count = feedback.stripSuggestions
+        if (count == stripCount) return
+        stripCount = count
+        steady.resetLayout()
+        val w = word
+        if (w != null && w.token.isNotEmpty()) showSuggestions(w)
+        else surface?.suggestions(lastStrip, count)
+    }
     var surface: KeyboardSurface? = null
     private val models = HashMap<String, SpatialDecoder>()
     private var word: TypingWord? = null
@@ -557,16 +575,16 @@ internal class KeyboardEngine(
             val pause = correctingField && !w.standIn && canEndWord()
             val token = w.token
             val typed = shown(Suggestion(token, Suggestion.Kind.Typed))
-            showWord(token, Suggestion.withEmoji(w.strip(autocorrect = false).map(::shown), emojiFor(w)),
+            showWord(token, Suggestion.withEmoji(w.strip(autocorrect = false, count = stripCount).map(::shown), emojiFor(w), stripCount),
                 if (pause) typed else null, early = pause)
             if (!pause) return
             val fixes = feedback.autocorrect
             pendingChip = Runnable {
                 pendingChip = null
-                if (word === w && w.token == token) showWord(token, Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
+                if (word === w && w.token == token) showWord(token, Suggestion.withEmoji(w.strip(fixes, nearWords = true, count = stripCount).map {
                     if (it.kind == Suggestion.Kind.Fix && feedback.blocked(w.decoder.model.language, token, it.text))
                         Suggestion(it.text, Suggestion.Kind.Word) else it
-                }.map(::shown), emojiFor(w)), typed)
+                }.map(::shown), emojiFor(w), stripCount), typed)
             }.also { main?.postDelayed(it, CHIP_PAUSE_MS) ?: it.run() }
             return
         }
@@ -575,11 +593,12 @@ internal class KeyboardEngine(
     }
     /** The word being typed's strip, its words kept in their slots ([SteadyStrip]). */
     private fun showWord(token: String, slots: List<Suggestion>, typed: Suggestion?, early: Boolean = false) =
-        surface?.shown(steady.arrange(token, slots, typed, early))
+        surface?.shown(steady.arrange(token, slots, typed, early, stripCount))
     /** Any other strip (next words, a swipe's, nothing): the next word's strip is laid out afresh. */
     private fun showStrip(slots: List<Suggestion>) {
         steady.forget()
-        surface?.suggestions(slots)
+        lastStrip = slots
+        surface?.suggestions(slots, stripCount)
     }
     /** The current word's emoji when Labs › Keyboard › Emoji suggestions is on and the word names
      * one. The bundled list is read off the main thread the first time; once it is in memory this
@@ -608,7 +627,7 @@ internal class KeyboardEngine(
         showStrip(if (w != null && before != null && !symbols && canEndWord() &&
             !KeyboardTools.showsInEmptyField(feedback.keyboardTools, before) { afterOnce() } &&
             !KeyboardTools.showsAfterSentence(feedback.keyboardTools && feedback.toolsBetweenWords, before))
-            w.predictions(before, capitalize = capsWanted()).map { shown(Suggestion(it, Suggestion.Kind.Next)) } else emptyList())
+            w.predictions(before, capitalize = capsWanted(), count = stripCount).map { shown(Suggestion(it, Suggestion.Kind.Next)) } else emptyList())
     }
 
     /** A slot as the strip shows it: with Labs › Keyboard › Smart quotes on, a word shows the ’ it
@@ -1349,7 +1368,7 @@ internal class KeyboardEngine(
         for (r in readings.drop(1)) {
             val item = phrase(r) ?: swipeCased(r, capital, beforeText)
             if (out.none { it == item }) out.add(item)
-            if (out.size == 3) break
+            if (out.size == stripCount) break
         }
         return out
     }
@@ -1369,7 +1388,7 @@ internal class KeyboardEngine(
         if (text !in s.alternatives) return false
         val b = before()
         if (!sameAnchor(swipeAnchor, b) || !replace(s.word, text)) { forgetSwipe(); return false }
-        val alternatives = (listOf(s.word) + s.alternatives.filter { it != text }).take(3)
+        val alternatives = (listOf(s.word) + s.alternatives.filter { it != text }).take(stripCount)
         swiped = Swiped(text, alternatives); swipeAnchor = advanceBefore(b, s.word.length, text)
         showStrip(alternatives.map { Suggestion(it, Suggestion.Kind.Word) })
         return true

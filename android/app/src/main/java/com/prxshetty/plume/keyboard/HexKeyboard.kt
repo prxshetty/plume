@@ -52,6 +52,8 @@ import com.prxshetty.plume.ask.AskPreferences
 import com.prxshetty.plume.ask.AskOutcome
 import com.prxshetty.plume.ask.instructionRemoval
 import com.prxshetty.plume.ask.AskRunner
+import com.prxshetty.plume.ask.FieldImageRegistry
+import com.prxshetty.plume.ask.ImageCommit
 import com.prxshetty.plume.ask.askFailure
 import com.prxshetty.plume.diagnostics.Diagnostics
 import com.prxshetty.plume.speech.LOW_MEMORY_NOTE
@@ -159,6 +161,8 @@ class HexKeyboard : InputMethodService() {
     internal val ask by lazy { AskPreferences(this) }
     /** One Ask request at a time, driven by the strip's sparkle. */
     internal val askRunner by lazy { AskRunner(this) }
+    /** Pictures Plume put into the field being edited, so Ask can attach them (see FieldImageRegistry). */
+    internal val fieldImages = FieldImageRegistry()
     /** Labs › Learn from my fixes: the word pairs, their counts and when each was last made, and the
      * tracker's reports. */
     private val fixes by lazy { DictationFixStore(this) }
@@ -221,6 +225,16 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.USE_IMPORTED_WORDS || key == TypingPreferences.IMPORTED_WORDS) engine.personalWordsChanged()
         if (key == TypingPreferences.CLIPBOARD_HISTORY) clipKeeper.sync()
         if (key == TypingPreferences.OFFER_COPIED || key == TypingPreferences.CLIPBOARD_HISTORY) view?.toolsChanged()
+        // Settings › Clipboard's lifetime and cap: what is kept changes at once, and the expiry timer follows.
+        if (key == TypingPreferences.CLIPBOARD_EXPIRY || key == TypingPreferences.CLIPBOARD_MAX ||
+            key == TypingPreferences.CLIPBOARD_IMAGES || key == TypingPreferences.CLIPBOARD_HISTORY)
+            expireClips()
+        if (key == TypingPreferences.CLIPBOARD_HISTORY || key == TypingPreferences.CLIPBOARD_IMAGES ||
+            key == TypingPreferences.CLIPBOARD_SCREENSHOTS) ScreenshotWatcher.sync(this, feedback)
+        if (key == TypingPreferences.CLIPBOARD_SCREENSHOTS) view?.toolsChanged()
+        // Settings › Tools › Suggestions: rebuild the slot views at the new count first, then lay the
+        // current strip out again in them.
+        if (key == TypingPreferences.STRIP_SUGGESTIONS) { view?.suggestionsCountChanged(); engine.stripSuggestionsChanged() }
     }
     // The strip's Paste tool comes and goes with the clipboard (Labs › Keyboard › Keyboard tools): the
     // listener exists only while the lab is on and the input view is shown.
@@ -258,7 +272,8 @@ class HexKeyboard : InputMethodService() {
     /** A field is open: copies made in a password field, or one that asks not to be learned from, are not kept. */
     private var inField = false
     private fun keepClip() = ClipboardHistory.copied(this, clipboard.primaryClipDescription, { clipboard.primaryClip },
-        secureField = inField && engine.secure, noLearning = inField && !engine.learnsTyping)
+        secureField = inField && engine.secure, noLearning = inField && !engine.learnsTyping,
+        includeImages = feedback.includeClipboardImages)
     // Expired texts leave the file when they expire, not when someone next looks: a timer for the earliest expiry while
     // this process lives (none while nothing unpinned is kept), and a purge as the keyboard starts and each time it
     // shows. The timer counts only while the phone is awake and never sees a clock moved on, so the screen coming on and
@@ -276,7 +291,8 @@ class HexKeyboard : InputMethodService() {
         if (next != null) expiry.postDelayed(expire, (next - System.currentTimeMillis()).coerceAtLeast(0))
         awaitExpiry(next != null)
         // Labs › Keyboard › Offer what I just copied: a new copy, or one gone, shows in an open strip at once.
-        if (feedback.offerCopied) view?.toolsChanged()
+        // The clipboard edge chip follows copies too, whatever the offer is set to.
+        if (feedback.offerCopied || feedback.clipboardHistory) view?.toolsChanged()
     }
     private fun awaitExpiry(await: Boolean) {
         if (await == awaitingExpiry) return
@@ -295,6 +311,22 @@ class HexKeyboard : InputMethodService() {
         if (currentInputConnection?.commitText(text, 1) == true) engine.pasted()
     }
 
+    /** A kept image goes in where the editor accepts one (registered, so Ask can attach it); where it does not,
+     * the image is left on the clipboard for the editor's own paste. Never in a password field. */
+    internal fun pasteCopiedImage(image: CopiedImage): Boolean {
+        if (engine.secure) return false
+        val ic = currentInputConnection ?: return false
+        val file = ClipboardHistory.imageFile(this, image)
+        if (!file.isFile) return false
+        val uri = ClipboardHistory.imageUri(this, image) ?: return false
+        if (ImageCommit.accepts(currentInputEditorInfo) && ImageCommit.commit(this, ic, uri, "Image")) {
+            fieldImages.register(file)
+            engine.pasted()
+            return true
+        }
+        return ImageCommit.copyToClipboard(this, uri, "Image")
+    }
+
     override fun onCreate() {
         setTheme(R.style.HexIme)
         super.onCreate()
@@ -310,6 +342,7 @@ class HexKeyboard : InputMethodService() {
         // The lab off is the keyboard it always was: never touch the system's subtype list for it.
         if (feedback.voiceOnly) VoiceOnly.setEnabled(this, true)
         clipKeeper.sync()
+        ScreenshotWatcher.sync(this, feedback)
         ClipboardHistory.changed = { expiry.post(expire) }
         expireClips()
     }
@@ -411,6 +444,8 @@ class HexKeyboard : InputMethodService() {
         fieldPackage = attribute.packageName
         fieldId = attribute.fieldId
         if (!sameEditor) nextEnglish = null
+        // Pictures registered for Ask belong to the field they were put in, not the next one.
+        if (!sameEditor) fieldImages.clear()
         // Another field never receives an old result: its dictation is kept to offer. An in-place restart on the
         // exact same editor while dictating (Compose recomposition, window resize) preserves the active dictation.
         field.started(attribute.packageName, sameField = sameEditor)
@@ -424,6 +459,8 @@ class HexKeyboard : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         matchNavigationBar()
+        // Photo access may have been granted in Settings while no input view was shown: start watching now.
+        ScreenshotWatcher.sync(this, feedback)
         expireClips()
         // A subtype or lab change may have arrived while no view existed: it shows the right one.
         if (voiceOnly()) collapsed = false
@@ -1113,7 +1150,7 @@ class HexKeyboard : InputMethodService() {
     }
     override fun onFinishInputView(finishingInput: Boolean) { leaveEditor(finishingInput); super.onFinishInputView(finishingInput) }
     override fun onFinishInput() {
-        field.finished(); fieldPackage = null; fieldId = 0
+        field.finished(); fieldPackage = null; fieldId = 0; fieldImages.clear()
         leaveEditor(fieldGone = true); inField = false; super.onFinishInput()
     }
     // The keyboard dismissed: the next showing has its keys again (Labs › Keyboard › Voice bar from the Hex menu).
@@ -1130,6 +1167,7 @@ class HexKeyboard : InputMethodService() {
         contentResolver.unregisterContentObserver(dictionaryChanged); words.shutdownNow()
         viewing = false; watchClipboard()
         clipKeeper.stop()
+        ScreenshotWatcher.stop(this)
         ClipboardHistory.changed = null; expiry.removeCallbacks(expire); awaitExpiry(false)
         bar?.removeCallbacks(pendingLeave)
         liveScope.cancel(); liveSpan = null

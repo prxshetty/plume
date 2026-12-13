@@ -83,19 +83,17 @@
     <string name="keyboard_menu_accents">Daha fazla karakter</string>
     <string name="keyboard_menu_clipboard">Pano</string>
     <string name="keyboard_paste_copied">“%1$s” yapıştır</string>
+    <string name="keyboard_paste_copied_image">Resmi yapıştır</string>
     <string name="keyboard_menu_volume">Ses düzeyi</string>
-    <string name="keyboard_clipboard_empty">Kopyaladığınız metin burada bir saat görünür</string>
-    <string name="keyboard_clipboard_hint">Yapıştırmak için dokunun, sabitlemek veya silmek için basılı tutun</string>
-    <plurals name="keyboard_clipboard_clear_confirm">
-        <item quantity="one">Kopyalanan %d metin temizlensin mi? Sabitlenenler kalır.</item>
-        <item quantity="other">Kopyalanan %d metin temizlensin mi? Sabitlenenler kalır.</item>
-    </plurals>
+    <string name="keyboard_clipboard_empty">Henüz bir şey yok</string>
+    <string name="keyboard_clipboard_image">Resim</string>
     <string name="keyboard_clipboard_pin">Sabitle</string>
     <string name="keyboard_clipboard_unpin">Sabitlemeyi kaldır</string>
     <string name="keyboard_clipboard_pinned">Sabitlendi</string>
     <string name="keyboard_clipboard_delete">Sil</string>
     <string name="keyboard_clipboard_cancel">İptal</string>
     <string name="keyboard_clipboard_clear">Temizle</string>
+    <string name="keyboard_clipboard_clear_arm">Tümünü temizle?</string>
     <string name="keyboard_menu_automatic">Otomatik</string>
     <string name="keyboard_paste_english">İngilizce yapıştır</string>
     <string name="keyboard_paste_spoken">Söylendiği gibi yapıştır</string>
