@@ -311,6 +311,9 @@ class HexKeyboard : InputMethodService() {
         if (currentInputConnection?.commitText(text, 1) == true) engine.pasted()
     }
 
+    /** The focused editor's package, for granting it read access to a committed image Uri. */
+    internal val editorPackageName: String? get() = currentInputEditorInfo?.packageName
+
     /** A kept image goes in where the editor accepts one (registered, so Ask can attach it); where it does not,
      * the image is left on the clipboard for the editor's own paste. Never in a password field. */
     internal fun pasteCopiedImage(image: CopiedImage): Boolean {
@@ -319,12 +322,14 @@ class HexKeyboard : InputMethodService() {
         val file = ClipboardHistory.imageFile(this, image)
         if (!file.isFile) return false
         val uri = ClipboardHistory.imageUri(this, image) ?: return false
-        if (ImageCommit.accepts(currentInputEditorInfo) && ImageCommit.commit(this, ic, uri, "Image")) {
+        // Try the content route first even where the editor declares no image types: commitContent itself
+        // answers false when unsupported, and several plain editors take an inline image span either way.
+        if (ImageCommit.commit(this, ic, uri, "Image", image.mime, editorPackageName)) {
             fieldImages.register(file)
             engine.pasted()
             return true
         }
-        return ImageCommit.copyToClipboard(this, uri, "Image")
+        return ImageCommit.copyToClipboard(this, uri, "Image", editorPackageName)
     }
 
     override fun onCreate() {

@@ -22,6 +22,21 @@ internal object JustCopied {
 
     /** The chip's words: the text's first line that isn't blank, trimmed. */
     fun label(text: String) = ClipboardRules.preview(text).lineSequence().first()
+
+    /** How many words of a kept text the strip chip shows: enough to recognise the copy, kept compact so the
+     * pill wraps its label like an image pill wraps thumbnail and name, instead of stretching the line. */
+    const val SHORT_WORDS = 3
+    /** Most characters a short label shows before it ellipsizes (a long single token, like a link). */
+    const val SHORT_CHARS = 28
+
+    /** The chip's short words: [label]'s first [SHORT_WORDS] words, ellipsized, or its first [SHORT_CHARS]
+     * characters when one token runs longer. The full first line stays for TalkBack ([label]). */
+    fun shortLabel(text: String): String {
+        val line = label(text)
+        val words = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.size > SHORT_WORDS) return words.take(SHORT_WORDS).joinToString(" ") + "\u2026"
+        return if (line.length > SHORT_CHARS) line.take(SHORT_CHARS).trimEnd() + "\u2026" else line
+    }
 }
 
 /** The clipboard edge chip at the strip's leading edge: persistent while Clipboard history has entries,

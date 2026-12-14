@@ -59,6 +59,20 @@ class JustCopiedTest {
         assertEquals("https://example.com/a", JustCopied.label("\n  https://example.com/a  \nsecond line"))
     }
 
+    @Test fun theChipShowsOnlyTheFirstThreeWordsOfALongText() {
+        assertEquals("one two three\u2026", JustCopied.shortLabel("one two three four five"))
+        assertEquals("one two three", JustCopied.shortLabel("one two three"))
+        assertEquals("hello", JustCopied.shortLabel("  hello  "))
+    }
+
+    @Test fun aLongSingleTokenIsCutByCharacters() {
+        assertEquals("x".repeat(28) + "\u2026", JustCopied.shortLabel("x".repeat(40)))
+    }
+
+    @Test fun theShortLabelStillStartsAtTheFirstLine() {
+        assertEquals("first line here\u2026", JustCopied.shortLabel("\n first line here now\nsecond"))
+    }
+
     private val item = CopiedText("text", now)
     private fun offer(enabled: Boolean = true, history: Boolean = true, tools: Boolean = true, busy: Boolean = false,
                       secure: Boolean = false) =

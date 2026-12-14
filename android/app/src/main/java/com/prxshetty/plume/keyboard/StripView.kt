@@ -102,6 +102,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private var notice: StripNotice? = null
     // Labs › Keyboard › Offer what I just copied: the copy (text or image) made in the last 2 minutes, once, in the tools' place.
     private val copyRow = LinearLayout(context)
+    /** The pill the copy sits in: label and its dismiss × inside it, at the label's right hand. */
+    private val copyPill = LinearLayout(context)
     private val copyChip = TextView(context)
     private val copyClose = FrameLayout(context)
     private var copy: CopiedItem? = null
@@ -220,7 +222,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             useInter(500); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false; isFocusable = true
-            background = shape(key, dp(15).toFloat()); setPadding(dp(12), 0, dp(14), 0)
+            setPadding(dp(12), 0, dp(4), 0)
             compoundDrawablePadding = dp(6)
             setCompoundDrawablesRelativeWithIntrinsicBounds(context.getDrawable(R.drawable.ic_clipboard)?.mutate()?.apply {
                 setTint(ink); setBounds(0, 0, dp(16), dp(16))
@@ -237,14 +239,20 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
         copyClose.apply {
             isFocusable = true; contentDescription = context.getString(R.string.keyboard_note_dismiss)
-            addView(icon(R.drawable.ic_cancel), LayoutParams(dp(16), dp(16), Gravity.CENTER))
+            addView(icon(R.drawable.ic_cancel), LayoutParams(dp(14), dp(14), Gravity.CENTER))
             setOnClickListener { copy?.let { ClipboardHistory.offered(it.copiedAt); copy = null; update() } }
         }
+        copyPill.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(key, dp(15).toFloat())
+            addView(copyChip, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(copyClose, LinearLayout.LayoutParams(dp(30), -1))
+        }
         copyRow.gravity = Gravity.CENTER_VERTICAL
-        copyRow.addView(copyChip, LinearLayout.LayoutParams(0, dp(30), 1f).apply {
+        copyRow.addView(copyPill, LinearLayout.LayoutParams(0, dp(30), 1f).apply {
             marginStart = dp(4)
         })
-        copyRow.addView(copyClose, LinearLayout.LayoutParams(dp(40), -1))
         copyRow.visibility = GONE
         idleRow.addView(copyRow, LinearLayout.LayoutParams(0, -1, 1f))
         undoKey.apply {
@@ -594,9 +602,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             if (fresh != null) {
                 when (fresh) {
                     is CopiedText -> {
-                        val label = JustCopied.label(fresh.text)
-                        copyChip.text = label
-                        copyChip.contentDescription = context.getString(R.string.keyboard_paste_copied, label)
+                        // Visible words stay short so the pill wraps them like an image pill; TalkBack still
+                        // hears the full first line it would paste.
+                        copyChip.text = JustCopied.shortLabel(fresh.text)
+                        copyChip.contentDescription = context.getString(
+                            R.string.keyboard_paste_copied, JustCopied.label(fresh.text))
                         copyChip.setCompoundDrawablesRelativeWithIntrinsicBounds(clipboardIcon(), null, null, null)
                     }
                     is CopiedImage -> {
@@ -606,15 +616,25 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                             thumbDrawable(fresh) ?: galleryIcon(), null, null, null)
                     }
                 }
+                // The pill sizes itself: a text pill takes the line (its label ellipsizes before the × inside
+                // it), an image pill wraps thumbnail, name and × together — a taller pill with vertical padding
+                // around the thumbnail, rather than a picture kissing the pill's curved edges.
+                (copyPill.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                    if (fresh is CopiedImage) { width = -2; weight = 0f; height = dp(34) }
+                    else { width = -2; weight = 0f; height = dp(30) }
+                    copyPill.layoutParams = this
+                }
                 (copyChip.layoutParams as? LinearLayout.LayoutParams)?.apply {
                     if (fresh is CopiedImage) {
-                        // Fit the thumbnail with breathing room above and below inside the pill: a taller chip
-                        // with vertical padding, rather than a picture kissing the pill's curved edges.
-                        width = -2; weight = 0f; height = dp(34)
-                        copyChip.setPadding(dp(12), dp(3), dp(12), dp(3))
+                        width = -2; weight = 0f
+                        copyChip.maxWidth = Int.MAX_VALUE
+                        copyChip.setPadding(dp(12), dp(3), dp(4), dp(3))
                     } else {
-                        width = 0; weight = 1f; height = dp(30)
-                        copyChip.setPadding(dp(12), 0, dp(14), 0)
+                        // Wrapped like the image pill, but capped so one long token cannot stretch it back
+                        // to the full strip width: the label ellipsizes first.
+                        width = -2; weight = 0f
+                        copyChip.maxWidth = (resources.displayMetrics.widthPixels * 0.72f).toInt()
+                        copyChip.setPadding(dp(12), 0, dp(4), 0)
                     }
                     copyChip.layoutParams = this
                 }

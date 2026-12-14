@@ -194,7 +194,7 @@ internal object ClipboardHistory {
     private const val FILE = "clipboard-history.json"
     /** Stored image bytes and their thumbnails, under filesDir (the app forbids backups, so neither backup nor
      * transfer copies them), where a FileProvider can hand one to an editor. */
-    private const val IMAGES = "clipboard-images"
+    internal const val IMAGES_DIR_NAME = "clipboard-images"
     /** Longest edge of a kept image's thumbnail: the strip's chip shrinks it, the Clipboard page's grid cell
      * shows it near full size. */
     private const val THUMB_MAX_PX = 512
@@ -219,7 +219,7 @@ internal object ClipboardHistory {
 
     private fun targetFile(context: Context) = File(context.applicationContext.noBackupFilesDir, FILE)
     private fun file(context: Context) = AtomicFile(targetFile(context))
-    private fun imagesDir(context: Context) = File(context.applicationContext.filesDir, IMAGES).apply { mkdirs() }
+    private fun imagesDir(context: Context) = File(context.applicationContext.filesDir, IMAGES_DIR_NAME).apply { mkdirs() }
 
     internal fun imageFile(context: Context, image: CopiedImage): File = File(imagesDir(context), image.file)
     internal fun imageThumbFile(context: Context, image: CopiedImage): File? =
@@ -227,7 +227,9 @@ internal object ClipboardHistory {
     /** A shareable address for a kept image, handed to editors with a read grant on commit. */
     internal fun imageUri(context: Context, image: CopiedImage): Uri? {
         val app = context.applicationContext
-        return runCatching { FileProvider.getUriForFile(app, app.packageName + ".clipboard", imageFile(app, image)) }.getOrNull()
+        return Uri.Builder().scheme("content")
+            .authority(app.packageName + ".clipboard_content")
+            .appendPath(image.file).build()
     }
 
     /** Settings › Clipboard's chosen cap and lifetime, read fresh so a change applies on the next look. */
@@ -331,15 +333,17 @@ internal object ClipboardHistory {
             }
         }.getOrDefault(false)
         if (!copied) { tmp.delete(); sweepImages(context); return }
-        val name = digest.digest().joinToString("") { "%02x".format(it) }
+        val resolvedMimeEarly = mime.takeIf { it.startsWith("image/") }
+            ?: uri.let { runCatching { context.contentResolver.getType(it) }.getOrNull() }?.takeIf { it.startsWith("image/") }
+            ?: "image/png"
+        val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolvedMimeEarly) ?: "bin"
+        val name = digest.digest().joinToString("") { "%02x".format(it) } + "." + ext
         val stored = File(dir, name)
         if (stored.isFile) tmp.delete()
         else if (!tmp.renameTo(stored) && !stored.isFile) { tmp.delete(); sweepImages(context); return }
         val thumbTarget = File(dir, "$name.thumb.jpg")
         val thumb = if (thumbTarget.isFile || makeThumbnail(stored, thumbTarget)) thumbTarget.name else ""
-        val resolvedMime = mime.takeIf { it.startsWith("image/") }
-            ?: uri?.let { runCatching { context.contentResolver.getType(it) }.getOrNull() }?.takeIf { it.startsWith("image/") }
-            ?: "image/png"
+        val resolvedMime = resolvedMimeEarly
         synchronized(this) {
             if (gen == generation) {
                 update(context, ClipboardRules.add(items(context), CopiedImage(name, thumb, resolvedMime, at), limits(context).first))
@@ -379,7 +383,7 @@ internal object ClipboardHistory {
                 loaded.orEmpty().filterIsInstance<CopiedImage>()
                     .flatMap { listOf(it.file, it.thumb) }.filter { it.isNotEmpty() }.toSet()
             }
-            File(app.filesDir, IMAGES).listFiles()?.forEach { if (it.name !in keep) it.delete() }
+            File(app.filesDir, IMAGES_DIR_NAME).listFiles()?.forEach { if (it.name !in keep) it.delete() }
         }
     }
 
@@ -424,9 +428,20 @@ internal object ClipboardHistory {
             val at = entry.getLong("at")
             val pinned = entry.optBoolean("pinned")
             if (entry.optString("kind", "text") == "image") {
-                val stored = entry.optString("file")
+                var stored = entry.optString("file")
                 val thumb = entry.optString("thumb")
                 val mime = entry.optString("mime", "image/png")
+                // Images kept before stored files carried an extension: rename on load so resolver type
+                // lookups (which key off the extension) work for them too. The items() write that follows
+                // a changed load persists the new name.
+                if (stored.isNotBlank() && '.' !in stored) {
+                    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
+                    val renamed = "$stored.$ext"
+                    runCatching {
+                        File(imagesDir(context), stored).renameTo(File(imagesDir(context), renamed))
+                    }
+                    if (File(imagesDir(context), renamed).isFile) stored = renamed
+                }
                 if (stored.isBlank() || !File(imagesDir(context), stored).isFile) null
                 else CopiedImage(stored, thumb, mime, at, pinned)
             } else CopiedText(entry.getString("text"), at, pinned)

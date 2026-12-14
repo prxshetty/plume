@@ -61,12 +61,10 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/words_files" />
         </provider>
-        <!-- Shares a kept clipboard image (res/xml/clipboard_files.xml) with an editor the person taps it into,
-            per-insert grants only; the folder itself is never exported. -->
-        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.clipboard"
-            android:exported="false" android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/clipboard_files" />
-        </provider>
+        <!-- Serves a kept clipboard image to an editor the person taps it into, per-insert grants only;
+             not exported, like Gboard's clipboard provider. -->
+        <provider android:name=".keyboard.ClipboardContentProvider" android:authorities="${applicationId}.clipboard_content"
+            android:exported="false" android:grantUriPermissions="true" />
         <service android:name=".keyboard.HexKeyboard" android:label="@string/app_name"
             android:theme="@style/HexIme" android:exported="true"
             android:permission="android.permission.BIND_INPUT_METHOD">

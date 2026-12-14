@@ -254,9 +254,9 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
      * field is registered for Ask, so asking about it can attach the picture itself. */
     private fun insertImage(uri: android.net.Uri, label: String) {
         val ic = ime.currentInputConnection ?: return
-        if (ImageCommit.commit(context, ic, uri, label)) {
+        if (ImageCommit.commit(context, ic, uri, label, targetPackage = ime.editorPackageName)) {
             if (uri.scheme == "file") uri.path?.let { ime.fieldImages.register(java.io.File(it)) }
-        } else ImageCommit.copyToClipboard(context, uri, label)
+        } else ImageCommit.copyToClipboard(context, uri, label, ime.editorPackageName)
         close()
     }
 
