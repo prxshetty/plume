@@ -28,6 +28,11 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY, "").orEmpty()
         set(value) { prefs.edit().putString(KEY, value).apply() }
 
+    /** Optional personal Tenor key. Stored in the same private, non-backed-up Ask preferences. */
+    var tenorKey: String
+        get() = prefs.getString(TENOR_KEY, "").orEmpty()
+        set(value) { prefs.edit().putString(TENOR_KEY, value.trim()).apply() }
+
     var screenMode: AskScreenMode
         get() = runCatching { AskScreenMode.valueOf(prefs.getString(SCREEN_MODE, "Off").orEmpty()) }
             .getOrDefault(AskScreenMode.Off)
@@ -81,6 +86,7 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
         private const val ENDPOINT = "endpoint"
         private const val MODEL = "model"
         private const val KEY = "key"
+        private const val TENOR_KEY = "tenorKey"
         private const val SCREEN_MODE = "screenMode"
         private const val EMPTY_PROMPT = "emptyPrompt"
         private const val EMPTY_SUGGESTS = "emptySuggests"
