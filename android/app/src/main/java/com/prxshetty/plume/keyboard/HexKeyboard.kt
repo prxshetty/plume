@@ -321,7 +321,8 @@ class HexKeyboard : InputMethodService() {
                 val screen = snapshot?.text.orEmpty()
                 val query = screen.lineSequence().map { it.trim() }.filter { it.length >= 3 }
                     .toList().takeLast(8).joinToString(" ").take(240)
-                onResult(query)
+                val before = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty()
+                onResult(query.ifBlank { before.trim() })
             }
         } else {
             val before = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty()
