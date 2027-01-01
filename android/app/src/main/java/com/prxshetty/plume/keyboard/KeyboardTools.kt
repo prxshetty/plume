@@ -3,7 +3,7 @@ package com.prxshetty.plume.keyboard
 import com.prxshetty.plume.typing.TypingWord
 
 /** A button the strip shows in its empty line (Labs › Keyboard › Keyboard tools), left to right. */
-internal enum class StripTool { Emoji, Paste, Clipboard, Undo, Ask }
+internal enum class StripTool { Emoji, Paste, Clipboard, Undo, Ask, Gif }
 
 /** Which tools the strip shows: none in a password field, while it has suggestions, Undo dictation, a
  * notice, the menu or a dictation to show instead, or with the lab off. Emoji needs the letters page,
@@ -13,7 +13,7 @@ internal enum class StripTool { Emoji, Paste, Clipboard, Undo, Ask }
 internal object KeyboardTools {
     fun tools(enabled: Boolean, busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
               canUndo: () -> Boolean, clipboard: () -> Boolean, history: () -> Boolean,
-              ask: () -> Boolean = { false }, wanted: (StripTool) -> Boolean = { true }): List<StripTool> {
+              ask: () -> Boolean = { false }, gif: () -> Boolean = { false }, wanted: (StripTool) -> Boolean = { true }): List<StripTool> {
         if (!enabled || busy || secure()) return emptyList()
         val letters = emoji()
         val clip = clipboard()
@@ -21,7 +21,7 @@ internal object KeyboardTools {
         val undo = canUndo()
         val ready = ask()
         return StripTool.entries.filter {
-            wanted(it) && (it != StripTool.Emoji || letters) && (it != StripTool.Ask || ready) &&
+            wanted(it) && (it != StripTool.Emoji || letters) && (it != StripTool.Ask || ready) && (it != StripTool.Gif || gif()) &&
                 (it != StripTool.Paste || clip) && (it != StripTool.Clipboard || kept) && (it != StripTool.Undo || undo)
         }
     }

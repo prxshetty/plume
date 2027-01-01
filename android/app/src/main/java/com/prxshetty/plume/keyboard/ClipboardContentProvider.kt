@@ -20,10 +20,15 @@ import java.io.FileNotFoundException
 internal class ClipboardContentProvider : ContentProvider() {
 
     private fun fileFor(uri: Uri): File? {
-        val name = uri.lastPathSegment?.let { Uri.decode(it) } ?: return null
+        val parts = uri.pathSegments
+        if (parts.isEmpty() || parts.size > 2) return null
+        val name = Uri.decode(parts.last())
         if (name.isBlank() || name.contains('/') || name.contains("..")) return null
         val context = context ?: return null
-        val dir = File(context.filesDir, ClipboardHistory.IMAGES_DIR_NAME).canonicalFile
+        // Short-lived GIF search results live in cache and are deliberately outside clipboard-history sweeping.
+        val root = if (parts.size == 2 && parts.first() == "gifs") File(context.cacheDir, "gifs")
+            else File(context.filesDir, ClipboardHistory.IMAGES_DIR_NAME)
+        val dir = root.canonicalFile
         val file = File(dir, name).canonicalFile
         return file.takeIf { it.parentFile == dir }
     }

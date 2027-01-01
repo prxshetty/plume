@@ -28,6 +28,11 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY, "").orEmpty()
         set(value) { prefs.edit().putString(KEY, value).apply() }
 
+    /** Optional personal GIPHY key. Stored in the same private, non-backed-up Ask preferences. */
+    var giphyKey: String
+        get() = prefs.getString(GIPHY_KEY, "").orEmpty()
+        set(value) { prefs.edit().putString(GIPHY_KEY, value.trim()).apply() }
+
     var screenMode: AskScreenMode
         get() = runCatching { AskScreenMode.valueOf(prefs.getString(SCREEN_MODE, "Off").orEmpty()) }
             .getOrDefault(AskScreenMode.Off)
@@ -81,6 +86,7 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
         private const val ENDPOINT = "endpoint"
         private const val MODEL = "model"
         private const val KEY = "key"
+        private const val GIPHY_KEY = "giphyKey"
         private const val SCREEN_MODE = "screenMode"
         private const val EMPTY_PROMPT = "emptyPrompt"
         private const val EMPTY_SUGGESTS = "emptySuggests"

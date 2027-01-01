@@ -84,6 +84,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
+    private val toolGif = toolButton(R.drawable.ic_emoji, R.string.gif_search) { host.openGifSearch() }
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     // Labs › Keyboard › Keyboard tools between words: a key at the line's start that swaps the suggestions for the
     // tools and back. The tools stay until the suggestions change (typing, a pick, another field).
@@ -198,7 +199,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.visibility = GONE
         idleRow.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
         toolsRow.gravity = Gravity.CENTER_VERTICAL
-        listOf(toolEmoji, toolPaste, toolClipboard).forEach {
+        listOf(toolEmoji, toolPaste, toolClipboard, toolGif).forEach {
             toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1))
         }
         toolsRow.visibility = GONE
@@ -529,8 +530,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val tools = if (fresh != null) emptyList() else KeyboardTools.tools(enabled = ime.feedback.keyboardTools,
             busy = busy, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
-            clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
-            wanted = { tool -> if (tool == StripTool.Ask || tool == StripTool.Undo) false else ime.feedback.stripTool(tool.name.lowercase()) })
+            clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory }, gif = { ime.ask.giphyKey.isNotBlank() },
+            wanted = { tool -> if (tool == StripTool.Gif) true else if (tool == StripTool.Ask || tool == StripTool.Undo) false else ime.feedback.stripTool(tool.name.lowercase()) })
         if (asking) statusText.text = askMessage
         noticeRow.visibility = if (noted && !asking) VISIBLE else GONE
         undoBox.visibility = if (undo && !asking) VISIBLE else GONE
@@ -577,6 +578,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
         toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
         toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
+        toolGif.visibility = if (StripTool.Gif in tools) VISIBLE else GONE
         statusText.visibility = if (asking || (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null)) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done

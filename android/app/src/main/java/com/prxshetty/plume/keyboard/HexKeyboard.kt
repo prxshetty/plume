@@ -311,6 +311,61 @@ class HexKeyboard : InputMethodService() {
         if (currentInputConnection?.commitText(text, 1) == true) engine.pasted()
     }
 
+    /** A GIF search query is prefilled from visible screen text when the person has enabled Ask screen reading;
+     * otherwise it uses the text immediately before the keyboard cursor. Only the resulting search query is sent
+     * to Tenor, never the screen snapshot itself. */
+    internal fun gifContext(onResult: (String) -> Unit) {
+        if (engine.secure) { onResult(""); return }
+        if (com.prxshetty.plume.ask.ScreenReader.enabled(this)) {
+            com.prxshetty.plume.ask.ScreenReader.readText(this) { snapshot ->
+                val screen = snapshot?.text.orEmpty()
+                val query = screen.lineSequence().map { it.trim() }.filter { it.length >= 3 }
+                    .toList().takeLast(8).joinToString(" ").take(240)
+                val before = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty()
+                onResult(query.ifBlank { before.trim() })
+            }
+        } else {
+            val before = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty()
+            onResult(before.trim())
+        }
+    }
+
+    /** Download a selected Tenor GIF into Plume's private image store and hand it to the focused editor. */
+    internal fun insertGif(url: String) {
+        if (engine.secure) return
+        Thread {
+            val file = runCatching {
+                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 12_000; connection.readTimeout = 20_000
+                try {
+                    require(connection.contentType.orEmpty().substringBefore(';').equals("image/gif", true)) {
+                        "Tenor did not return a GIF"
+                    }
+                    val dir = java.io.File(cacheDir, "gifs").apply { mkdirs() }
+                    dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24L * 60 * 60 * 1000 }?.forEach { it.delete() }
+                    val target = java.io.File(dir, "giphy-" + java.util.UUID.randomUUID().toString() + ".gif")
+                    connection.inputStream.use { input -> target.outputStream().use { output ->
+                        val buffer = ByteArray(16 * 1024); var total = 0L
+                        while (true) {
+                            val count = input.read(buffer); if (count < 0) break
+                            total += count; require(total <= 15L * 1024 * 1024) { "GIF too large" }
+                            output.write(buffer, 0, count)
+                        }
+                    } }
+                    target
+                } finally { connection.disconnect() }
+            }.getOrNull()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val ic = currentInputConnection
+                if (file == null || ic == null || engine.secure) return@post
+                val uri = android.net.Uri.Builder().scheme("content")
+                    .authority(packageName + ".clipboard_content").appendPath("gifs").appendPath(file.name).build()
+                if (ImageCommit.commit(this, ic, uri, "GIF", "image/gif", editorPackageName)) engine.pasted()
+                else ImageCommit.copyToClipboard(this, uri, "GIF", editorPackageName)
+            }
+        }.start()
+    }
+
     /** The focused editor's package, for granting it read access to a committed image Uri. */
     internal val editorPackageName: String? get() = currentInputEditorInfo?.packageName
 

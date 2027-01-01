@@ -148,6 +148,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     fun openLanguageMenu() { openMenu(); menu.language() }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */
     fun openClipboard() { openMenu(); if (menu.visibility == VISIBLE) menu.clipboardPage(direct = true) }
+    fun openGifSearch() { openMenu(); if (menu.visibility == VISIBLE) menu.gifSearchPage() }
     /** The Ask result arrives with no extra tap: the reply is ready in the menu for approval. */
     fun openAskResult(result: AskOutcome.Reply) {
         if (strip.recording) return
