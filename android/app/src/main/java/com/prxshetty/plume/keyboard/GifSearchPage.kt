@@ -3,7 +3,6 @@ package com.prxshetty.plume.keyboard
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -12,10 +11,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.FileProvider
 import com.prxshetty.plume.R
-import com.prxshetty.plume.ask.ScreenReader
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -159,7 +155,7 @@ internal class GifSearchPage(
             val bitmap = runCatching {
                 (URL(item.preview).openConnection() as HttpURLConnection).run {
                     connectTimeout = 10_000; readTimeout = 12_000
-                    try { inputStream.use(BitmapFactory::decodeStream) } finally { disconnect() }
+                    try { inputStream.use { stream -> BitmapFactory.decodeStream(stream) } } finally { disconnect() }
                 }
             }.getOrNull()
             if (bitmap != null) main.post { preview.setImageBitmap(bitmap) }
