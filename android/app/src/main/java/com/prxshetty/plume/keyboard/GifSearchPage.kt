@@ -74,7 +74,7 @@ internal class GifSearchPage(
             setMargins(dp(12), dp(12), dp(12), dp(6))
         })
         body.addView(Button(context).apply {
-            setText(R.string.gif_search)
+            setText(R.string.gif_search_action)
             setOnClickListener { search(query.text.toString().trim()) }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply {
             setMargins(dp(12), dp(4), dp(12), dp(4))
