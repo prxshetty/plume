@@ -86,7 +86,7 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
         private const val ENDPOINT = "endpoint"
         private const val MODEL = "model"
         private const val KEY = "key"
-        private const val TENOR_KEY = "tenorKey"
+        private const val GIPHY_KEY = "giphyKey"
         private const val SCREEN_MODE = "screenMode"
         private const val EMPTY_PROMPT = "emptyPrompt"
         private const val EMPTY_SUGGESTS = "emptySuggests"
