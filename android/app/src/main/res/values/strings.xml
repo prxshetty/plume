@@ -581,6 +581,22 @@
     <string name="quick_hint">Speak, then tap Finish dictation</string>
     <string name="quick_copied">Copied. Paste it where you were typing.</string>
     <string name="quick_close">Close</string>
+
+    <!-- GIF search, using the person's own Tenor API key. -->
+    <string name="gif_search">GIFs</string>
+    <string name="gif_needs_key">Add a Tenor API key in Settings › Ask to search for GIFs.</string>
+    <string name="gif_open_settings">Open Ask settings</string>
+    <string name="gif_search_hint">Search GIFs</string>
+    <string name="gif_search">Search</string>
+    <string name="gif_context_loading">Preparing a search from the current conversation…</string>
+    <string name="gif_context_ready">Review the suggested search, then tap Search.</string>
+    <string name="gif_enter_search">Enter a search to find GIFs.</string>
+    <string name="gif_searching">Searching Tenor…</string>
+    <string name="gif_search_failed">Couldn’t search Tenor. Check the key and connection.</string>
+    <string name="gif_no_results">No GIFs found.</string>
+    <string name="gif_results">%1$d GIFs</string>
+    <string name="gif_tenor_key">Tenor API key</string>
+    <string name="gif_tenor_key_hint">Your personal Tenor API key</string>
 </resources>
 
 
