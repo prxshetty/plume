@@ -587,7 +587,7 @@
     <string name="gif_needs_key">Add a Tenor API key in Settings › Ask to search for GIFs.</string>
     <string name="gif_open_settings">Open Ask settings</string>
     <string name="gif_search_hint">Search GIFs</string>
-    <string name="gif_search">Search</string>
+    <string name="gif_search_action">Search</string>
     <string name="gif_context_loading">Preparing a search from the current conversation…</string>
     <string name="gif_context_ready">Review the suggested search, then tap Search.</string>
     <string name="gif_enter_search">Enter a search to find GIFs.</string>
