@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** GIPHY search inside the IME. Screen text is used only to prefill a local query; only the chosen
- * query is sent to Tenor. The original screen snapshot is never uploaded by this feature. */
+ * query is sent to GIPHY. The original screen snapshot is never uploaded by this feature. */
 internal class GifSearchPage(
     private val context: Context,
     private val ime: HexKeyboard,
@@ -92,7 +92,7 @@ internal class GifSearchPage(
             status.text = context.getString(R.string.gif_enter_search)
             return
         }
-        val key = ime.ask.tenorKey
+        val key = ime.ask.giphyKey
         status.text = context.getString(R.string.gif_searching)
         results.removeAllViews()
         worker.execute {
