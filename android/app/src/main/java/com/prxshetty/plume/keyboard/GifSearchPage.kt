@@ -3,6 +3,7 @@ package com.prxshetty.plume.keyboard
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
+import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -56,6 +57,7 @@ internal class GifSearchPage(
             hint = context.getString(R.string.gif_search_hint)
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            filters = arrayOf(InputFilter.LengthFilter(50))
             setTextColor(paints.ink)
             setHintTextColor(paints.quiet)
             setPadding(dp(14), dp(10), dp(14), dp(10))
