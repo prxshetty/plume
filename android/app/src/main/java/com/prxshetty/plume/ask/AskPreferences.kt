@@ -31,7 +31,7 @@ internal class AskPreferences(private val prefs: SharedPreferences) {
     /** Optional personal GIPHY key. Stored in the same private, non-backed-up Ask preferences. */
     var giphyKey: String
         get() = prefs.getString(GIPHY_KEY, "").orEmpty()
-        set(value) { prefs.edit().putString(TENOR_KEY, value.trim()).apply() }
+        set(value) { prefs.edit().putString(GIPHY_KEY, value.trim()).apply() }
 
     var screenMode: AskScreenMode
         get() = runCatching { AskScreenMode.valueOf(prefs.getString(SCREEN_MODE, "Off").orEmpty()) }
