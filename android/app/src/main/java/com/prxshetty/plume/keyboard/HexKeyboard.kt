@@ -340,8 +340,9 @@ class HexKeyboard : InputMethodService() {
                     require(connection.contentType.orEmpty().substringBefore(';').equals("image/gif", true)) {
                         "Tenor did not return a GIF"
                     }
-                    val dir = java.io.File(filesDir, ClipboardHistory.IMAGES_DIR_NAME).apply { mkdirs() }
-                    val target = java.io.File(dir, "tenor-" + java.util.UUID.randomUUID().toString() + ".gif")
+                    val dir = java.io.File(cacheDir, "gifs").apply { mkdirs() }
+                    dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24L * 60 * 60 * 1000 }?.forEach { it.delete() }
+                    val target = java.io.File(dir, "giphy-" + java.util.UUID.randomUUID().toString() + ".gif")
                     connection.inputStream.use { input -> target.outputStream().use { output ->
                         val buffer = ByteArray(16 * 1024); var total = 0L
                         while (true) {
@@ -357,7 +358,7 @@ class HexKeyboard : InputMethodService() {
                 val ic = currentInputConnection
                 if (file == null || ic == null || engine.secure) return@post
                 val uri = android.net.Uri.Builder().scheme("content")
-                    .authority(packageName + ".clipboard_content").appendPath(file.name).build()
+                    .authority(packageName + ".clipboard_content").appendPath("gifs").appendPath(file.name).build()
                 if (ImageCommit.commit(this, ic, uri, "GIF", "image/gif", editorPackageName)) engine.pasted()
                 else ImageCommit.copyToClipboard(this, uri, "GIF", editorPackageName)
             }
