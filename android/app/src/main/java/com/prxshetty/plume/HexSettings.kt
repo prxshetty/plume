@@ -946,7 +946,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                             Field(stringResource(R.string.gif_giphy_key), giphyKeyDraft,
                                 stringResource(R.string.gif_giphy_key_hint), password = true) {
-                                tenorKeyDraft = it; askPrefs.giphyKey = it
+                                giphyKeyDraft = it; askPrefs.giphyKey = it
                             }
                         }
                         Label(stringResource(R.string.ask_screen), muted = true, size = 14, lines = Int.MAX_VALUE)
