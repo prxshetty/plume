@@ -320,7 +320,7 @@ class HexKeyboard : InputMethodService() {
             com.prxshetty.plume.ask.ScreenReader.readText(this) { snapshot ->
                 val screen = snapshot?.text.orEmpty()
                 val query = screen.lineSequence().map { it.trim() }.filter { it.length >= 3 }
-                    .takeLast(8).joinToString(" ").take(240)
+                    .toList().takeLast(8).joinToString(" ").take(240)
                 onResult(query)
             }
         } else {
