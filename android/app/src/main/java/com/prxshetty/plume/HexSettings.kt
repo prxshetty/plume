@@ -214,7 +214,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var askEndpoint by remember { mutableStateOf(askPrefs.endpoint) }
     var askModel by remember { mutableStateOf(askPrefs.model) }
     var askKeyDraft by remember { mutableStateOf(askPrefs.apiKey) }
-    var tenorKeyDraft by remember { mutableStateOf(askPrefs.tenorKey) }
+    var giphyKeyDraft by remember { mutableStateOf(askPrefs.giphyKey) }
     var askMode by remember { mutableStateOf(askPrefs.screenMode) }
     var askEmpty by remember { mutableStateOf(askPrefs.emptySuggests) }
     var askEmptyPrompt by remember { mutableStateOf(askPrefs.emptyPrompt) }
@@ -944,8 +944,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Field(stringResource(R.string.ask_key), askKeyDraft, stringResource(R.string.ask_key_hint), password = true) {
                                 askKeyDraft = it; askPrefs.apiKey = it
                             }
-                            Field(stringResource(R.string.gif_tenor_key), tenorKeyDraft,
-                                stringResource(R.string.gif_tenor_key_hint), password = true) {
+                            Field(stringResource(R.string.gif_giphy_key), tenorKeyDraft,
+                                stringResource(R.string.gif_giphy_key_hint), password = true) {
                                 tenorKeyDraft = it; askPrefs.tenorKey = it
                             }
                         }
