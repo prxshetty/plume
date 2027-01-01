@@ -33,11 +33,12 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
         Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
-        Ask(R.string.settings_ask), Reply(R.string.ask_result_title),
+        Ask(R.string.settings_ask), Reply(R.string.ask_result_title), Gif(R.string.gif_search),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
+    private val gif = GifSearchPage(context, ime, paints)
     private val clipboard = ClipboardPage(context, body, paints, paste = { close(); ime.pasteCopied(it) },
         pasteImage = { close(); ime.pasteCopiedImage(it) }, redraw = { show(Page.Clipboard) })
     private var result: AskOutcome.Reply? = null
@@ -51,6 +52,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
     private fun onOff(on: Boolean) = s(if (on) R.string.keyboard_on else R.string.keyboard_off)
     private val chosen get() = s(R.string.keyboard_menu_chosen)
     fun home() = show(Page.Home)
+    fun gifSearchPage() { direct = true; show(Page.Gif) }
     fun language() = show(Page.Language)
     fun accents(values: List<String>, pick: (String) -> Unit) {
         page = Page.Accents; title(s(page.title)); body.removeAllViews(); scrollTo(0, 0)
@@ -68,7 +70,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
     /** More characters came from a key, so going back leaves the menu. */
     fun back() {
         if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct ||
-            page == Page.Ask && direct || page == Page.Reply && direct) close() else home()
+            page == Page.Ask && direct || page == Page.Reply && direct || page == Page.Gif && direct) close() else home()
     }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; show(Page.Clipboard)
@@ -142,6 +144,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
             Page.Clipboard -> clipboard.fill()
             Page.Ask -> askSettings()
             Page.Reply -> askResultPage()
+            Page.Gif -> gif.show(body)
         }
     }
 
