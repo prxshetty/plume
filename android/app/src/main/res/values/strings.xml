@@ -588,7 +588,7 @@
     <string name="gif_open_settings">Open Ask settings</string>
     <string name="gif_search_hint">Search GIFs</string>
     <string name="gif_search_action">Search</string>
-    <string name="gif_context_loading">Preparing a search from the current conversation…</string>
+    <string name="gif_context_loading">Preparing a search from visible text…</string>
     <string name="gif_context_ready">Review the suggested search, then tap Search.</string>
     <string name="gif_enter_search">Enter a search to find GIFs.</string>
     <string name="gif_searching">Searching Tenor…</string>
