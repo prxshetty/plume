@@ -531,7 +531,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             busy = busy, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory }, gif = { ime.ask.tenorKey.isNotBlank() },
-            wanted = { tool -> if (tool == StripTool.Ask || tool == StripTool.Undo) false else ime.feedback.stripTool(tool.name.lowercase()) })
+            wanted = { tool -> if (tool == StripTool.Gif) true else if (tool == StripTool.Ask || tool == StripTool.Undo) false else ime.feedback.stripTool(tool.name.lowercase()) })
         if (asking) statusText.text = askMessage
         noticeRow.visibility = if (noted && !asking) VISIBLE else GONE
         undoBox.visibility = if (undo && !asking) VISIBLE else GONE
