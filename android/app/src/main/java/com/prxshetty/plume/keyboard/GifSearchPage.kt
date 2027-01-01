@@ -18,7 +18,7 @@ import java.net.URLEncoder
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
-/** Tenor search inside the IME. Screen text is used only to prefill a local query; only the chosen
+/** GIPHY search inside the IME. Screen text is used only to prefill a local query; only the chosen
  * query is sent to Tenor. The original screen snapshot is never uploaded by this feature. */
 internal class GifSearchPage(
     private val context: Context,
@@ -43,7 +43,7 @@ internal class GifSearchPage(
     fun show(target: LinearLayout) {
         body = target
         body.removeAllViews()
-        val key = ime.ask.tenorKey
+        val key = ime.ask.giphyKey
         if (key.isBlank()) {
             body.addView(text(context.getString(R.string.gif_needs_key)))
             body.addView(Button(context).apply {
@@ -76,6 +76,7 @@ internal class GifSearchPage(
             setMargins(dp(12), dp(4), dp(12), dp(4))
         })
         body.addView(status)
+        body.addView(text(context.getString(R.string.gif_powered_by), 12f))
         body.addView(results)
         ime.gifContext { suggestion ->
             if (query.text.isNullOrBlank() && suggestion.isNotBlank()) {
@@ -98,21 +99,21 @@ internal class GifSearchPage(
             val found = runCatching {
                 val q = URLEncoder.encode(term, "UTF-8")
                 val k = URLEncoder.encode(key, "UTF-8")
-                val endpoint = URL("https://tenor.googleapis.com/v2/search?q=$q&key=$k&client_key=plume_android&limit=12&media_filter=tinygif,gif")
+                val endpoint = URL("https://api.giphy.com/v1/gifs/search?api_key=$k&q=$q&limit=12&rating=pg")
                 val connection = endpoint.openConnection() as HttpURLConnection
                 connection.connectTimeout = 12_000
                 connection.readTimeout = 15_000
                 connection.setRequestProperty("Accept", "application/json")
                 try {
                     val response = connection.inputStream.bufferedReader().use { it.readText() }
-                    val data = JSONObject(response).optJSONArray("results") ?: org.json.JSONArray()
+                    val data = JSONObject(response).optJSONArray("data") ?: org.json.JSONArray()
                     (0 until data.length()).mapNotNull { i ->
                         val item = data.optJSONObject(i) ?: return@mapNotNull null
-                        val formats = item.optJSONObject("media_formats") ?: return@mapNotNull null
-                        val full = formats.optJSONObject("gif")?.optString("url").orEmpty()
-                        val preview = formats.optJSONObject("tinygif")?.optString("url").orEmpty()
+                        val images = item.optJSONObject("images") ?: return@mapNotNull null
+                        val full = images.optJSONObject("original")?.optString("url").orEmpty()
+                        val preview = images.optJSONObject("fixed_height_small")?.optString("url").orEmpty()
                         if (full.isBlank()) null else GifResult(full, preview.ifBlank { full },
-                            item.optString("content_description").ifBlank { term })
+                            item.optString("alt_text").ifBlank { item.optString("title").ifBlank { term } })
                     }
                 } finally { connection.disconnect() }
             }
