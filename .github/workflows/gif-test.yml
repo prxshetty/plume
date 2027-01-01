@@ -1,4 +1,4 @@
-name: Contextual GIF test APK
+name: Contextual GIF test APK # branch build
 
 on:
   push:
